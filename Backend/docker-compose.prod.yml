@@ -27,6 +27,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+    image: teamzonevn-backend:latest
     container_name: TeamZoneVN_Backend
     restart: unless-stopped
     ports:
