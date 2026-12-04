@@ -73,7 +73,11 @@ export const Login = () => {
       localStorage.removeItem("user");
 
       console.error("Login Error:", error);
-      const apiMessage = error?.response?.data?.message || error.message;
+      const err = error as {
+        response?: { data?: { message?: string | string[] } };
+        message?: string;
+      };
+      const apiMessage = err?.response?.data?.message || err?.message;
       toast.error(
         Array.isArray(apiMessage)
           ? apiMessage.join(", ")
