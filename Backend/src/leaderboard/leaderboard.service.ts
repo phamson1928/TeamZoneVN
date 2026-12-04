@@ -63,24 +63,17 @@ export class LeaderboardService {
   async getLeaderboard(query: LeaderboardQueryDto) {
     const { period = 'all', gameId } = query;
 
-    // period=all, không filter gameId → dùng Redis Sorted Sets
+    // period=all, không filter gameId → dùng Redis Sorted Sets, fallback DB nếu cache trống/stale
     if (period === 'all' && !gameId) {
       const entries = await this.leaderboardRedis.getTop();
-      if (entries.length === 0) {
-        return { period: 'all', gameId: null, data: [] };
-      }
-
-      const userIds = entries.map((e) => e.userId);
-      const users = await this.prisma.user.findMany({
-        where: { id: { in: userIds }, status: 'ACTIVE' },
-        select: { id: true, username: true, avatarUrl: true },
-      });
-      const userMap = new Map(users.map((u) => [u.id, u]));
-
-      return {
-        period: 'all',
-        gameId: null,
-        data: entries
+      if (entries.length > 0) {
+        const userIds = entries.map((e) => e.userId);
+        const users = await this.prisma.user.findMany({
+          where: { id: { in: userIds }, status: 'ACTIVE' },
+          select: { id: true, username: true, avatarUrl: true },
+        });
+        const userMap = new Map(users.map((u) => [u.id, u]));
+        const data = entries
           .filter((e) => userMap.has(e.userId))
           .map((e, i) => ({
             rank: i + 1,
@@ -88,8 +81,17 @@ export class LeaderboardService {
             username: userMap.get(e.userId)!.username,
             avatarUrl: userMap.get(e.userId)!.avatarUrl,
             likeCount: e.score,
-          })),
-      };
+          }));
+        if (data.length > 0) {
+          return { period: 'all', gameId: null, data };
+        }
+      }
+
+      const dbResult = await this.queryLeaderboardFromDb('all');
+      for (const row of dbResult.data) {
+        await this.leaderboardRedis.addScore(row.userId, row.likeCount);
+      }
+      return dbResult;
     }
 
     // Fallback: query SQL cho period=week/month hoặc có gameId filter

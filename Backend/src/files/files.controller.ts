@@ -58,7 +58,7 @@ export class FilesController {
 
   @Post('upload/avatar')
   @ApiOperation({ summary: 'Tải lên ảnh đại diện' })
-  @Roles('USER')
+  @Roles('USER', 'ADMIN')
   @ApiConsumes('multipart/form-data')
   @ApiBody({
     schema: {

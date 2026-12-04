@@ -4,6 +4,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import { Platform } from '@prisma/client';
 import type { Cache } from 'cache-manager';
 
 @Injectable()
@@ -17,6 +18,18 @@ export class GamesService {
   ) {
     const supabaseUrl = this.configService.get<string>('SUPABASE_URL');
     this.storageBaseUrl = `${supabaseUrl}/storage/v1/object/public/game-assets`;
+  }
+
+  private normalizeAssetPath(url?: string | null): string | null | undefined {
+    if (url === undefined) return undefined;
+    if (url === null) return null;
+    const trimmed = url.trim();
+    if (!trimmed) return null;
+    const prefix = `${this.storageBaseUrl}/`;
+    if (trimmed.startsWith(prefix)) {
+      return trimmed.slice(prefix.length);
+    }
+    return trimmed;
   }
 
   private transformGameUrls(game: any) {
@@ -37,7 +50,13 @@ export class GamesService {
 
   async create(dto: CreateGameDto) {
     const game = await this.prisma.game.create({
-      data: dto,
+      data: {
+        name: dto.name,
+        iconUrl: this.normalizeAssetPath(dto.iconUrl) ?? null,
+        bannerUrl: this.normalizeAssetPath(dto.bannerUrl) ?? null,
+        platforms: dto.platforms?.length ? dto.platforms : [Platform.PC],
+        isActive: dto.isActive ?? true,
+      },
     });
     await this.cache.del('games');
     return this.transformGameUrls(game);
@@ -112,7 +131,17 @@ export class GamesService {
     await this.findOne(id);
     const updated = await this.prisma.game.update({
       where: { id },
-      data: dto,
+      data: {
+        ...(dto.name !== undefined ? { name: dto.name } : {}),
+        ...(dto.iconUrl !== undefined
+          ? { iconUrl: this.normalizeAssetPath(dto.iconUrl) }
+          : {}),
+        ...(dto.bannerUrl !== undefined
+          ? { bannerUrl: this.normalizeAssetPath(dto.bannerUrl) }
+          : {}),
+        ...(dto.platforms !== undefined ? { platforms: dto.platforms } : {}),
+        ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
+      },
     });
     await this.cache.del('games');
     return this.transformGameUrls(updated);

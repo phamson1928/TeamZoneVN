@@ -46,7 +46,8 @@ export default function GameManagement() {
   const [formData, setFormData] = useState({
     iconUrl: '',
     bannerUrl: '',
-    isActive: 'true'
+    isActive: 'true',
+    platforms: ['PC'] as string[],
   });
 
   // Custom upload handler
@@ -57,13 +58,14 @@ export default function GameManagement() {
     setFormData({
       iconUrl: game.iconUrl || '',
       bannerUrl: game.bannerUrl || '',
-      isActive: game.isActive !== false ? 'true' : 'false'
+      isActive: game.isActive !== false ? 'true' : 'false',
+      platforms: game.platforms?.length ? game.platforms : ['PC'],
     });
   };
 
   const handleCreateClick = () => {
     setEditModal({ open: true, game: null });
-    setFormData({ iconUrl: '', bannerUrl: '', isActive: 'true' });
+    setFormData({ iconUrl: '', bannerUrl: '', isActive: 'true', platforms: ['PC'] });
   };
 
   const { data: gamesData, isLoading } = useQuery<Game[]>({
@@ -81,7 +83,6 @@ export default function GameManagement() {
       toast.success('Đã thêm game mới');
       setEditModal({ open: false, game: null });
     },
-    onError: () => toast.error('Lỗi khi thêm game'),
   });
 
   const updateMutation = useMutation({
@@ -92,7 +93,6 @@ export default function GameManagement() {
       toast.success('Cập nhật thành công');
       setEditModal({ open: false, game: null });
     },
-    onError: () => toast.error('Lỗi khi cập nhật'),
   });
 
   const deleteMutation = useMutation({
@@ -114,25 +114,39 @@ export default function GameManagement() {
   const handleSaveGame = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const formEl = e.currentTarget;
-    const name = (formEl.elements.namedItem('name') as HTMLInputElement).value;
+    const name = (formEl.elements.namedItem('name') as HTMLInputElement).value.trim();
 
-    const data = {
-      name: name,
-      iconUrl: formData.iconUrl,
-      bannerUrl: formData.bannerUrl,
-      isActive: formData.isActive === 'true',
-    };
-
-    // Note: If backend expects array for platforms, we handled it here temporarily
-    // For now we just implement the basic fields
-    if (!data.name) {
-        toast.error('Tên game là bắt buộc');
-        return;
+    if (!name) {
+      toast.error('Tên game là bắt buộc');
+      return;
     }
 
     if (editModal.game) {
+      const data: Partial<Game> = { name };
+      if (formData.iconUrl.trim()) data.iconUrl = formData.iconUrl.trim();
+      if (formData.bannerUrl.trim()) data.bannerUrl = formData.bannerUrl.trim();
+
+      const nextActive = formData.isActive === 'true';
+      if (nextActive !== editModal.game.isActive) {
+        data.isActive = nextActive;
+      }
+
+      const prevPlatforms = [...(editModal.game.platforms || [])].sort().join(',');
+      const nextPlatforms = [...formData.platforms].sort().join(',');
+      if (formData.platforms.length > 0 && nextPlatforms !== prevPlatforms) {
+        data.platforms = formData.platforms;
+      }
+
       updateMutation.mutate({ id: editModal.game.id, data });
     } else {
+      const data: Partial<Game> = {
+        name,
+        platforms: formData.platforms.length > 0 ? formData.platforms : ['PC'],
+        isActive: formData.isActive === 'true',
+      };
+      if (formData.iconUrl.trim()) data.iconUrl = formData.iconUrl.trim();
+      if (formData.bannerUrl.trim()) data.bannerUrl = formData.bannerUrl.trim();
+
       createMutation.mutate(data);
     }
   };
@@ -282,17 +296,25 @@ export default function GameManagement() {
                        type="file" 
                        accept="image/*"
                        onChange={async (e) => {
-                         const file = e.target.files?.[0];
+                         const input = e.currentTarget;
+                         const file = input.files?.[0];
                          if (!file) return;
                          setUploadingField('icon');
                          try {
                            const fData = new FormData();
                            fData.append('file', file);
                            const res: any = await apiClient.post('/files/upload/game-icon', fData, { headers: { 'Content-Type': 'multipart/form-data' }});
-                           setFormData(p => ({ ...p, iconUrl: res?.url || res?.data?.url || '' }));
-                         } catch (err) {
-                           toast.error('Lỗi khi tải ảnh lên');
+                           const uploadedUrl = res?.url || res?.data?.url || '';
+                           if (uploadedUrl) {
+                             setFormData(p => ({ ...p, iconUrl: uploadedUrl }));
+                             toast.success('Đã tải icon lên');
+                           }
+                         } catch (err: any) {
+                           if (!err?.response) {
+                             toast.error('Lỗi khi tải ảnh lên');
+                           }
                          } finally {
+                           input.value = '';
                            setUploadingField(null);
                          }
                        }}
@@ -341,17 +363,25 @@ export default function GameManagement() {
                        type="file" 
                        accept="image/*"
                        onChange={async (e) => {
-                         const file = e.target.files?.[0];
+                         const input = e.currentTarget;
+                         const file = input.files?.[0];
                          if (!file) return;
                          setUploadingField('banner');
                          try {
                            const fData = new FormData();
                            fData.append('file', file);
                            const res: any = await apiClient.post('/files/upload/game-banner', fData, { headers: { 'Content-Type': 'multipart/form-data' }});
-                           setFormData(p => ({ ...p, bannerUrl: res?.url || res?.data?.url || '' }));
-                         } catch (err) {
-                           toast.error('Lỗi khi tải ảnh lên');
+                           const uploadedUrl = res?.url || res?.data?.url || '';
+                           if (uploadedUrl) {
+                             setFormData(p => ({ ...p, bannerUrl: uploadedUrl }));
+                             toast.success('Đã tải banner lên');
+                           }
+                         } catch (err: any) {
+                           if (!err?.response) {
+                             toast.error('Lỗi khi tải ảnh lên');
+                           }
                          } finally {
+                           input.value = '';
                            setUploadingField(null);
                          }
                        }}
@@ -365,6 +395,39 @@ export default function GameManagement() {
                </div>
                <div className="relative mt-2">
                  <input type="url" value={formData.bannerUrl} onChange={e => setFormData(p => ({...p, bannerUrl: e.target.value}))} placeholder="Hoặc nhập URL banner trực tiếp" className="w-full px-4 py-2 bg-gray-50/50 border border-gray-100 rounded-[10px] text-xs font-medium text-gray-600 outline-none focus:bg-white focus:border-indigo-500/30" />
+               </div>
+             </div>
+             <div className="space-y-1.5 pt-2">
+               <label className="block mb-2 text-xs font-black uppercase text-gray-500 tracking-wider">Nền tảng</label>
+               <div className="flex flex-wrap gap-2">
+                 {(['PC', 'MOBILE', 'CONSOLE'] as const).map((plat) => {
+                   const selected = formData.platforms.includes(plat);
+                   return (
+                     <button
+                       key={plat}
+                       type="button"
+                       onClick={() =>
+                         setFormData((p) => {
+                           const exists = p.platforms.includes(plat);
+                           if (exists && p.platforms.length === 1) return p;
+                           return {
+                             ...p,
+                             platforms: exists
+                               ? p.platforms.filter((item) => item !== plat)
+                               : [...p.platforms, plat],
+                           };
+                         })
+                       }
+                       className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition-all ${
+                         selected
+                           ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                           : 'bg-gray-50 text-gray-600 border-gray-200 hover:bg-gray-100'
+                       }`}
+                     >
+                       {plat}
+                     </button>
+                   );
+                 })}
                </div>
              </div>
              <div className="space-y-1.5 pt-2">

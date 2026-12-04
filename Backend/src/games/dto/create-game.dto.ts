@@ -1,4 +1,11 @@
-import { IsString, IsNotEmpty, IsUrl, IsEnum } from 'class-validator';
+import {
+  IsString,
+  IsNotEmpty,
+  IsEnum,
+  IsOptional,
+  IsBoolean,
+  IsArray,
+} from 'class-validator';
 import { Platform } from '@prisma/client';
 
 export class CreateGameDto {
@@ -6,15 +13,20 @@ export class CreateGameDto {
   @IsNotEmpty()
   name: string = '';
 
-  @IsUrl()
-  @IsNotEmpty()
-  iconUrl: string = '';
+  @IsOptional()
+  @IsString()
+  iconUrl?: string;
 
-  @IsUrl()
-  @IsNotEmpty()
-  bannerUrl: string = '';
+  @IsOptional()
+  @IsString()
+  bannerUrl?: string;
 
+  @IsOptional()
+  @IsArray()
   @IsEnum(Platform, { each: true })
-  @IsNotEmpty()
-  platforms: Platform[] = [Platform.PC];
+  platforms?: Platform[];
+
+  @IsOptional()
+  @IsBoolean()
+  isActive?: boolean;
 }

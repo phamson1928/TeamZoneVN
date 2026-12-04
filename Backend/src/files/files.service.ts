@@ -3,6 +3,15 @@ import { SupabaseClient } from '@supabase/supabase-js';
 import { v4 as uuidv4 } from 'uuid';
 import * as path from 'path';
 
+const MIME_EXT_MAP: Record<string, string> = {
+  'image/png': '.png',
+  'image/jpeg': '.jpg',
+  'image/jpg': '.jpg',
+  'image/webp': '.webp',
+  'image/gif': '.gif',
+  'image/svg+xml': '.svg',
+};
+
 @Injectable()
 export class FilesService {
   constructor(
@@ -19,14 +28,19 @@ export class FilesService {
       throw new BadRequestException('Chưa có file nào được tải lên');
     }
 
-    const fileExt = path.extname(file.originalname);
+    if (file.mimetype && !file.mimetype.startsWith('image/')) {
+      throw new BadRequestException('Chỉ hỗ trợ tải lên tệp hình ảnh');
+    }
+
+    const rawExt = path.extname(file.originalname || '').toLowerCase();
+    const fileExt = rawExt || MIME_EXT_MAP[file.mimetype] || '.png';
     const fileName = `${uuidv4()}${fileExt}`;
     const filePath = folder ? `${folder}/${fileName}` : fileName;
 
     const { error } = await this.supabase.storage
       .from(bucket)
       .upload(filePath, file.buffer, {
-        contentType: file.mimetype,
+        contentType: file.mimetype || 'image/png',
         upsert: false,
       });
 
