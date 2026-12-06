@@ -16,7 +16,10 @@ export class WsJwtGuard implements CanActivate {
     const client: Socket = context.switchToWs().getClient();
 
     // Lấy token từ handshake.auth (React Native gửi lên khi connect)
-    const rawToken: string = client.handshake.auth?.token || '';
+    const rawToken =
+      typeof client.handshake.auth?.token === 'string'
+        ? client.handshake.auth.token
+        : '';
     const token = rawToken.replace('Bearer ', '').trim();
 
     if (!token) {
@@ -29,7 +32,7 @@ export class WsJwtGuard implements CanActivate {
       });
 
       // Gắn user vào socket.data để các handler dùng sau
-      client.data.user = payload;
+      (client.data as { user?: JwtPayload }).user = payload;
       return true;
     } catch {
       throw new WsException('Token không hợp lệ hoặc đã hết hạn');

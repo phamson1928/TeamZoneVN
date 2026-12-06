@@ -111,8 +111,19 @@ export class UsersService {
     // Cache only when no requesterId (public anonymous view)
     if (!requesterId) {
       const cacheKey = `profile:${uid}`;
-      const cached = await this.cache.get(cacheKey);
-      if (cached) return cached as any;
+      const cached = await this.cache.get<
+        PublicUserResponseDto & {
+          likeCount: number;
+          isLikedByMe: boolean;
+          friendshipRelation:
+            | 'NONE'
+            | 'FRIENDS'
+            | 'PENDING_SENT'
+            | 'PENDING_RECEIVED';
+          pendingFriendshipId: string | null;
+        }
+      >(cacheKey);
+      if (cached) return cached;
     }
     const user = await this.prisma.user.findUnique({
       where: { id: uid },
@@ -417,6 +428,7 @@ export class UsersService {
       bio: string | null;
       playStyle: string | null;
       timezone: string | null;
+      contactInfo: string | null;
       lastActiveAt: Date | null;
     } | null;
     _count?: { likesReceived: number };
@@ -437,6 +449,7 @@ export class UsersService {
             bio: user.profile.bio,
             playStyle: user.profile.playStyle,
             timezone: user.profile.timezone,
+            contactInfo: user.profile.contactInfo,
             lastActiveAt: user.profile.lastActiveAt,
           }
         : null,

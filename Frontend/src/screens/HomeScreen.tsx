@@ -23,7 +23,7 @@ import {
   Zap,
   Search,
   Filter,
-  Mic,
+  Award,
   Clock,
   X,
   Check,
@@ -178,21 +178,16 @@ const ZoneCardComponent = React.memo(
     hasPending: boolean;
     onPress: () => void;
   }) => {
-    const hasMic =
-      item.tags?.some(t => t.tag?.name?.toLowerCase().includes('mic')) ?? false;
-      const approvedCount = item._count?.joinRequests ?? 0;
-      const groupMembers = item.group?._count?.members ?? 0;
-      const currentPlayers = groupMembers > 0 ? groupMembers : (approvedCount + 1);
-      const maxPlayers = item.requiredPlayers + 1;
-      const remainingSlots = Math.max(0, maxPlayers - currentPlayers);
-      const progress = Math.min(currentPlayers / (maxPlayers || 1), 1);
-      const isFull = item.status === 'FULL' || currentPlayers >= maxPlayers;
-      const displayStatus = isFull ? 'FULL' : item.status;
-      const statusCfg = getStatusConfig(displayStatus);
-    const otherTags =
-      item.tags
-        ?.filter(t => !t.tag?.name?.toLowerCase().includes('mic'))
-        .slice(0, 2) || [];
+    const approvedCount = item._count?.joinRequests ?? 0;
+    const groupMembers = item.group?._count?.members ?? 0;
+    const currentPlayers = groupMembers > 0 ? groupMembers : approvedCount + 1;
+    const maxPlayers = item.requiredPlayers + 1;
+    const remainingSlots = Math.max(0, maxPlayers - currentPlayers);
+    const progress = Math.min(currentPlayers / (maxPlayers || 1), 1);
+    const isFull = item.status === 'FULL' || currentPlayers >= maxPlayers;
+    const displayStatus = isFull ? 'FULL' : item.status;
+    const statusCfg = getStatusConfig(displayStatus);
+    const otherTags = item.tags?.slice(0, 2) || [];
     const gameColor = getBorderColorById(item.game?.id || 'default');
 
     return (
@@ -267,16 +262,25 @@ const ZoneCardComponent = React.memo(
             </View>
           </View>
 
-          {(hasMic || otherTags.length > 0) && (
+          {(item.targetRank ||
+            (item.neededRoles && item.neededRoles.length > 0) ||
+            otherTags.length > 0) && (
             <View style={styles.tagsRow}>
-              {hasMic && (
-                <View style={[styles.tagPill, styles.tagPillMic]}>
-                  <Mic size={9} color="#2563FF" />
-                  <Text style={[styles.tagPillText, { color: '#2563FF' }]}>
-                    VOICE
+              {item.targetRank && (
+                <View style={[styles.tagPill, styles.tagPillRank]}>
+                  <Award size={9} color="#F59E0B" />
+                  <Text style={[styles.tagPillText, { color: '#FBBF24' }]}>
+                    {item.targetRank}
                   </Text>
                 </View>
               )}
+              {item.neededRoles?.slice(0, 2).map(role => (
+                <View key={role} style={[styles.tagPill, styles.tagPillMic]}>
+                  <Text style={[styles.tagPillText, { color: '#93C5FD' }]}>
+                    {role}
+                  </Text>
+                </View>
+              ))}
               {otherTags.map(t => (
                 <View key={t.tag.id} style={styles.tagPill}>
                   <Text style={styles.tagPillText}>#{t.tag.name}</Text>
@@ -627,19 +631,29 @@ export const HomeScreen = () => {
             </View>
           </View>
 
-          <TouchableOpacity
-            style={styles.notificationButton}
-            onPress={() => setShowNotifications(true)}
-          >
-            <Bell color={theme.colors.textSecondary} size={20} />
-            {unreadCount > 0 && (
-              <View style={styles.notificationBadge}>
-                <Text style={styles.notificationBadgeText}>
-                  {unreadCount > 9 ? '9+' : unreadCount}
-                </Text>
-              </View>
-            )}
-          </TouchableOpacity>
+          <View style={styles.topRightActions}>
+            <TouchableOpacity
+              style={styles.quickMatchTopBtn}
+              onPress={() => navigation.navigate('QuickMatch')}
+              activeOpacity={0.85}
+            >
+              <Zap size={14} color="#F59E0B" fill="#F59E0B" />
+              <Text style={styles.quickMatchTopText}>Ghép nhanh</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.notificationButton}
+              onPress={() => setShowNotifications(true)}
+            >
+              <Bell color={theme.colors.textSecondary} size={20} />
+              {unreadCount > 0 && (
+                <View style={styles.notificationBadge}>
+                  <Text style={styles.notificationBadgeText}>
+                    {unreadCount > 9 ? '9+' : unreadCount}
+                  </Text>
+                </View>
+              )}
+            </TouchableOpacity>
+          </View>
         </View>
 
         {/* Search Bar */}
@@ -1239,6 +1253,31 @@ const styles = StyleSheet.create({
   tagPillMic: {
     backgroundColor: 'rgba(37,99,255,0.10)',
     borderColor: 'rgba(37,99,255,0.2)',
+  },
+  tagPillRank: {
+    backgroundColor: 'rgba(245,158,11,0.12)',
+    borderColor: 'rgba(245,158,11,0.28)',
+  },
+  topRightActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  quickMatchTopBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+    borderRadius: 12,
+    backgroundColor: 'rgba(245,158,11,0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(245,158,11,0.35)',
+  },
+  quickMatchTopText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#FBBF24',
   },
   tagPillText: {
     fontSize: 9,

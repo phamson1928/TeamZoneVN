@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   StyleSheet,
   Text,
@@ -6,22 +6,46 @@ import {
   ScrollView,
   TouchableOpacity,
   ActivityIndicator,
+  Modal,
+  Pressable,
 } from 'react-native';
 import { Image } from 'expo-image';
 import { useRoute, useNavigation } from '@react-navigation/native';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Gamepad2, Heart, ChevronLeft, UserX, MessageCircle } from 'lucide-react-native';
+import {
+  Gamepad2,
+  Heart,
+  ChevronLeft,
+  UserX,
+  MessageCircle,
+  ShieldCheck,
+  Image as ImageIcon,
+  X,
+} from 'lucide-react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Container } from '../components/Container';
 import { useAlert } from '../components/AlertProvider';
 import { theme } from '../theme';
 import { apiClient } from '../api/client';
-import { UserPublicProfile } from '../types';
+import {
+  ReputationTag,
+  UserGameProfile,
+  UserPublicProfile,
+  UserReputation,
+} from '../types';
 import { STRINGS } from '../constants/strings';
 import { useAuthStore } from '../store/useAuthStore';
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const REPUTATION_LABELS: Record<ReputationTag, string> = {
+  ACCURATE_RANK: 'Đúng trình độ',
+  GOOD_COMMUNICATION: 'Giao tiếp tốt',
+  PUNCTUAL: 'Đúng giờ',
+  FRIENDLY: 'Thân thiện',
+  CARRY: 'Gánh team',
+};
 
 export const PublicProfileScreen = () => {
   const route = useRoute<any>();
@@ -32,6 +56,7 @@ export const PublicProfileScreen = () => {
   const userIdValid = UUID_RE.test(userId);
   const currentUserId = useAuthStore(state => state.user?.id);
   const { showAlert } = useAlert();
+  const [previewProofUrl, setPreviewProofUrl] = useState<string | null>(null);
 
   const {
     data: profile,
@@ -56,11 +81,23 @@ export const PublicProfileScreen = () => {
     },
   });
 
-  // Get games for this user (could be fetched via another endpoint or included in public profile)
-  // For now, let's assume the API doesn't return game profiles in /users/:id.
-  // Wait, according to the backend, it only returns `profile` (bio, playStyle, timezone).
-  // I'll skip listing game profiles if not available, or we could fetch them if there's an endpoint.
-  // Actually, let's just show bio and stats for now.
+  const { data: gameProfiles = [] } = useQuery<UserGameProfile[]>({
+    queryKey: ['public-game-profiles', userId],
+    enabled: userIdValid,
+    queryFn: async () => {
+      const response = await apiClient.get(`/user-game-profiles/user/${userId}`);
+      return (response.data?.data ?? []) as UserGameProfile[];
+    },
+  });
+
+  const { data: reputation } = useQuery<UserReputation>({
+    queryKey: ['user-reputation', userId],
+    enabled: userIdValid,
+    queryFn: async () => {
+      const response = await apiClient.get(`/users/${userId}/reputation`);
+      return response.data?.data as UserReputation;
+    },
+  });
 
   const toggleLikeMutation = useMutation({
     mutationFn: async (isLiked: boolean) => {
@@ -295,6 +332,33 @@ export const PublicProfileScreen = () => {
 
   return (
     <Container>
+      <Modal
+        visible={previewProofUrl !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPreviewProofUrl(null)}
+        statusBarTranslucent
+      >
+        <Pressable
+          style={styles.proofModalOverlay}
+          onPress={() => setPreviewProofUrl(null)}
+        >
+          <TouchableOpacity
+            style={styles.proofModalClose}
+            onPress={() => setPreviewProofUrl(null)}
+          >
+            <X size={24} color="#FFF" />
+          </TouchableOpacity>
+          {previewProofUrl && (
+            <Image
+              source={{ uri: previewProofUrl }}
+              style={styles.proofModalImage}
+              contentFit="contain"
+            />
+          )}
+        </Pressable>
+      </Modal>
+
       <View style={styles.topBar}>
         <TouchableOpacity
           style={styles.backButton}
@@ -454,6 +518,83 @@ export const PublicProfileScreen = () => {
             <Text style={styles.statValue}>{profile.likeCount || 0}</Text>
             <Text style={styles.statLabel}>Lượt được tim</Text>
           </View>
+          <View style={styles.statCard}>
+            <LinearGradient
+              colors={['#10B98120', '#10B98105']}
+              style={styles.statIconBg}
+            >
+              <ShieldCheck size={20} color="#10B981" />
+            </LinearGradient>
+            <Text style={styles.statValue}>{reputation?.totalReviews ?? 0}</Text>
+            <Text style={styles.statLabel}>Đánh giá đồng đội</Text>
+          </View>
+        </View>
+
+        {/* Reputation Tags Breakdown */}
+        {reputation && reputation.totalReviews > 0 && (
+          <View style={styles.sectionCard}>
+            <Text style={styles.sectionCardTitle}>UY TÍN TỪ ĐỒNG ĐỘI</Text>
+            <View style={styles.tagWrap}>
+              {(Object.keys(REPUTATION_LABELS) as ReputationTag[])
+                .filter(tag => (reputation.tagCounts?.[tag] ?? 0) > 0)
+                .map(tag => (
+                  <View key={tag} style={styles.repTagChip}>
+                    <Text style={styles.repTagText}>
+                      {REPUTATION_LABELS[tag]} · {reputation.tagCounts[tag]}
+                    </Text>
+                  </View>
+                ))}
+            </View>
+          </View>
+        )}
+
+        {/* Game Profiles & Rank Proof */}
+        <View style={styles.sectionCard}>
+          <Text style={styles.sectionCardTitle}>
+            HỒ SƠ GAME ({gameProfiles.length})
+          </Text>
+          {gameProfiles.length === 0 ? (
+            <Text style={styles.emptySectionText}>
+              Người chơi chưa thêm hồ sơ game nào.
+            </Text>
+          ) : (
+            gameProfiles.map(gp => (
+              <View key={gp.id} style={styles.gpCard}>
+                <View style={styles.gpRow}>
+                  <Image
+                    source={{ uri: gp.game.iconUrl }}
+                    style={styles.gpIcon}
+                    contentFit="cover"
+                  />
+                  <View style={styles.gpInfo}>
+                    <Text style={styles.gpGameName}>{gp.game.name}</Text>
+                    <Text style={styles.gpMeta} numberOfLines={1}>
+                      {[gp.ingameName, gp.rank].filter(Boolean).join(' · ') ||
+                        'Chưa khai báo Rank'}
+                    </Text>
+                  </View>
+                  {gp.proofImageUrl && (
+                    <TouchableOpacity
+                      style={styles.gpProofBtn}
+                      onPress={() => setPreviewProofUrl(gp.proofImageUrl!)}
+                    >
+                      <ImageIcon size={13} color="#34D399" />
+                      <Text style={styles.gpProofBtnText}>Xem ảnh</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+                {gp.roles && gp.roles.length > 0 && (
+                  <View style={styles.gpRolesRow}>
+                    {gp.roles.map(r => (
+                      <View key={r} style={styles.gpRoleChip}>
+                        <Text style={styles.gpRoleText}>{r}</Text>
+                      </View>
+                    ))}
+                  </View>
+                )}
+              </View>
+            ))
+          )}
         </View>
       </ScrollView>
     </Container>
@@ -663,6 +804,125 @@ const styles = StyleSheet.create({
     color: theme.colors.textSecondary,
     fontWeight: '700',
     fontSize: 13,
+  },
+  sectionCard: {
+    backgroundColor: '#1E293B',
+    borderRadius: 20,
+    padding: 16,
+    marginTop: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.06)',
+  },
+  sectionCardTitle: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: theme.colors.accent,
+    letterSpacing: 1,
+    marginBottom: 12,
+  },
+  emptySectionText: {
+    fontSize: 13,
+    color: theme.colors.textMuted,
+  },
+  tagWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  repTagChip: {
+    backgroundColor: 'rgba(16, 185, 129, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(16, 185, 129, 0.3)',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  repTagText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#34D399',
+  },
+  gpCard: {
+    backgroundColor: '#0F172A',
+    borderRadius: 14,
+    padding: 12,
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.05)',
+  },
+  gpRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  gpIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 10,
+  },
+  gpInfo: {
+    flex: 1,
+  },
+  gpGameName: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: theme.colors.text,
+  },
+  gpMeta: {
+    fontSize: 12,
+    color: theme.colors.textSecondary,
+    marginTop: 2,
+  },
+  gpProofBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: 'rgba(16, 185, 129, 0.14)',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  gpProofBtnText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#34D399',
+  },
+  gpRolesRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 8,
+  },
+  gpRoleChip: {
+    backgroundColor: 'rgba(37, 99, 255, 0.14)',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  gpRoleText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#93C5FD',
+  },
+  proofModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.92)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 16,
+  },
+  proofModalClose: {
+    position: 'absolute',
+    top: 48,
+    right: 20,
+    zIndex: 10,
+    padding: 8,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    borderRadius: 20,
+  },
+  proofModalImage: {
+    width: '100%',
+    height: '78%',
   },
   statsRow: {
     flexDirection: 'row',

@@ -1,8 +1,10 @@
 import {
+  Body,
   Controller,
   Get,
   Patch,
   Param,
+  Post,
   Delete,
   UseGuards,
   Query,
@@ -15,6 +17,10 @@ import {
   ApiParam,
 } from '@nestjs/swagger';
 import { NotificationsService } from './notifications.service';
+import {
+  RegisterPushTokenDto,
+  UnregisterPushTokenDto,
+} from './dto/register-push-token.dto';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { PaginationDto } from '../common/dto/pagination.dto';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
@@ -36,6 +42,30 @@ export class NotificationsController {
     const page = Number(pagination.page) || 1;
     const limit = Number(pagination.limit) || 10;
     return this.notificationsService.findForUser(page, limit, userId);
+  }
+
+  @Post('push-token')
+  @ApiOperation({ summary: 'Đăng ký Expo Push Token cho thiết bị' })
+  @ApiResponse({ status: 201, description: 'Registered' })
+  registerPushToken(
+    @CurrentUser('sub') userId: string,
+    @Body() dto: RegisterPushTokenDto,
+  ) {
+    return this.notificationsService.registerPushToken(
+      userId,
+      dto.token,
+      dto.platform,
+    );
+  }
+
+  @Delete('push-token')
+  @ApiOperation({ summary: 'Hủy đăng ký Expo Push Token' })
+  @ApiResponse({ status: 200, description: 'Unregistered' })
+  unregisterPushToken(
+    @CurrentUser('sub') userId: string,
+    @Body() dto: UnregisterPushTokenDto,
+  ) {
+    return this.notificationsService.unregisterPushToken(userId, dto.token);
   }
 
   @Patch('read-all')

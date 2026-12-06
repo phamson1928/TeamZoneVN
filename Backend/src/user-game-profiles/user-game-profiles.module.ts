@@ -5,5 +5,6 @@ import { UserGameProfilesController } from './user-game-profiles.controller';
 @Module({
   controllers: [UserGameProfilesController],
   providers: [UserGameProfilesService],
+  exports: [UserGameProfilesService],
 })
 export class UserGameProfilesModule {}

@@ -4,10 +4,14 @@ import { NavigationContainer, DarkTheme } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import * as Linking from 'expo-linking';
+import * as Notifications from 'expo-notifications';
+import { createNavigationContainerRef } from '@react-navigation/native';
 import { useAuthStore } from '../store/useAuthStore';
 import { theme } from '../theme';
 import { Home, Compass, Users, User, Plus } from 'lucide-react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { registerPushTokenWithBackend } from '../utils/pushNotifications';
+import { RealtimeSocketBridge } from '../components/RealtimeSocketBridge';
 
 import { LoginScreen } from '../screens/LoginScreen';
 import { RegisterScreen } from '../screens/RegisterScreen';
@@ -31,6 +35,8 @@ import { FriendsScreen } from '../screens/FriendsScreen';
 import { PublicProfileScreen } from '../screens/PublicProfileScreen';
 import { InviteFriendsScreen } from '../screens/InviteFriendsScreen';
 import { BlockedUsersScreen } from '../screens/BlockedUsersScreen';
+import { QuickMatchScreen } from '../screens/QuickMatchScreen';
+import { UserGameProfile } from '../types';
 
 export type RootStackParamList = {
   Onboarding: undefined;
@@ -43,7 +49,8 @@ export type RootStackParamList = {
   ZoneDetails: { zoneId: string };
   CreateZone: { gameId?: string; zoneId?: string } | undefined;
   EditProfile: undefined;
-  AddGameProfile: undefined;
+  AddGameProfile: { profile?: UserGameProfile } | undefined;
+  QuickMatch: undefined;
   TeamZoneVNs: { gameId: string; gameName: string };
   MyZones: undefined;
   Notifications: undefined;
@@ -57,6 +64,7 @@ export type RootStackParamList = {
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 const Tab = createBottomTabNavigator();
+const navigationRef = createNavigationContainerRef<RootStackParamList>();
 
 const linking = {
   prefixes: [Linking.createURL('/'), 'teamzonevn://'],
@@ -221,27 +229,31 @@ const AuthNavigator = () => (
 );
 
 const MainNavigator = () => (
-  <Stack.Navigator
-    screenOptions={{
-      headerShown: false,
-      contentStyle: { backgroundColor: theme.colors.background },
-    }}
-  >
-    <Stack.Screen name="MainTabs" component={TabNavigator} />
-    <Stack.Screen name="ZoneDetails" component={ZoneDetailsScreen} />
-    <Stack.Screen name="CreateZone" component={CreateZoneScreen} options={{ animation: 'slide_from_bottom' }} />
-    <Stack.Screen name="EditProfile" component={EditProfileScreen} />
-    <Stack.Screen name="AddGameProfile" component={AddGameProfileScreen} />
-    <Stack.Screen name="TeamZoneVNs" component={TeamZoneVNsScreen} />
-    <Stack.Screen name="MyZones" component={MyZonesScreen} />
-    <Stack.Screen name="Notifications" component={NotificationsScreen} />
-    <Stack.Screen name="ChatRoom" component={ChatRoomScreen} />
-    <Stack.Screen name="Leaderboard" component={LeaderboardScreen} />
-    <Stack.Screen name="Friends" component={FriendsScreen} />
-    <Stack.Screen name="PublicProfile" component={PublicProfileScreen} />
-    <Stack.Screen name="InviteFriends" component={InviteFriendsScreen} />
-    <Stack.Screen name="BlockedUsers" component={BlockedUsersScreen} />
-  </Stack.Navigator>
+  <>
+    <RealtimeSocketBridge />
+    <Stack.Navigator
+      screenOptions={{
+        headerShown: false,
+        contentStyle: { backgroundColor: theme.colors.background },
+      }}
+    >
+      <Stack.Screen name="MainTabs" component={TabNavigator} />
+      <Stack.Screen name="ZoneDetails" component={ZoneDetailsScreen} />
+      <Stack.Screen name="CreateZone" component={CreateZoneScreen} options={{ animation: 'slide_from_bottom' }} />
+      <Stack.Screen name="EditProfile" component={EditProfileScreen} />
+      <Stack.Screen name="AddGameProfile" component={AddGameProfileScreen} />
+      <Stack.Screen name="TeamZoneVNs" component={TeamZoneVNsScreen} />
+      <Stack.Screen name="MyZones" component={MyZonesScreen} />
+      <Stack.Screen name="Notifications" component={NotificationsScreen} />
+      <Stack.Screen name="ChatRoom" component={ChatRoomScreen} />
+      <Stack.Screen name="Leaderboard" component={LeaderboardScreen} />
+      <Stack.Screen name="Friends" component={FriendsScreen} />
+      <Stack.Screen name="PublicProfile" component={PublicProfileScreen} />
+      <Stack.Screen name="InviteFriends" component={InviteFriendsScreen} />
+      <Stack.Screen name="BlockedUsers" component={BlockedUsersScreen} />
+      <Stack.Screen name="QuickMatch" component={QuickMatchScreen} />
+    </Stack.Navigator>
+  </>
 );
 
 export const AppNavigator = () => {
@@ -265,6 +277,36 @@ export const AppNavigator = () => {
     checkOnboarding();
   }, []);
 
+  React.useEffect(() => {
+    if (!isAuthenticated) return;
+    void registerPushTokenWithBackend();
+
+    const sub = Notifications.addNotificationResponseReceivedListener(
+      response => {
+        const data = response.notification.request.content.data as
+          | { type?: string; groupId?: string }
+          | undefined;
+        if (
+          data?.type === 'QUICK_MATCH_FOUND' &&
+          data.groupId &&
+          navigationRef.isReady()
+        ) {
+          (navigationRef as any).navigate('App', {
+            screen: 'ChatRoom',
+            params: {
+              groupId: data.groupId,
+              groupName: 'Phòng Quick Match',
+            },
+          });
+        }
+      },
+    );
+
+    return () => {
+      sub.remove();
+    };
+  }, [isAuthenticated]);
+
   if (!isReady) {
     return (
       <View
@@ -282,6 +324,7 @@ export const AppNavigator = () => {
 
   return (
     <NavigationContainer
+      ref={navigationRef}
       linking={linking}
       theme={{
       ...DarkTheme,

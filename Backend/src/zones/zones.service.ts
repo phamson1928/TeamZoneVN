@@ -15,6 +15,7 @@ import { SearchZonesDto, ZoneSortBy } from './dto/search-zones.dto.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { Prisma, ContactMethodType } from '@prisma/client';
 import { REDIS_CLIENT } from '../common/redis/redis-client.provider';
+import { ChatGateway } from '../chat/chat.gateway';
 
 @Injectable()
 export class ZonesService {
@@ -25,15 +26,18 @@ export class ZonesService {
     private configService: ConfigService,
     @Inject(CACHE_MANAGER) private cache: Cache,
     @Inject(REDIS_CLIENT) private redis: Redis,
+    private chatGateway: ChatGateway,
   ) {
     const supabaseUrl = this.configService.get<string>('SUPABASE_URL');
     this.storageBaseUrl = `${supabaseUrl}/storage/v1/object/public/game-assets`;
   }
 
-  private transformGameUrls(game: any) {
+  private transformGameUrls<
+    T extends { iconUrl?: string | null; bannerUrl?: string | null },
+  >(game: T | null): T | null {
     if (!game) return game;
 
-    const transform = (path: string | null) => {
+    const transform = (path: string | null | undefined) => {
       if (!path) return null;
       if (path.startsWith('http')) return path;
       return `${this.storageBaseUrl}/${path}`;
@@ -42,7 +46,32 @@ export class ZonesService {
     return {
       ...game,
       iconUrl: transform(game.iconUrl),
+      bannerUrl: transform(game.bannerUrl),
     };
+  }
+
+  private normalizeAndValidateRankRoles(
+    _game: { name: string; availableRanks: string[]; availableRoles: string[] },
+    targetRank?: string,
+    neededRoles?: string[],
+  ): {
+    targetRank: string | null | undefined;
+    neededRoles: string[] | undefined;
+  } {
+    let cleanedRank: string | null | undefined = undefined;
+    if (targetRank !== undefined) {
+      const trimmed = targetRank.trim();
+      cleanedRank = trimmed || null;
+    }
+
+    let cleanedRoles: string[] | undefined = undefined;
+    if (neededRoles !== undefined) {
+      cleanedRoles = Array.from(
+        new Set(neededRoles.map((r) => r.trim()).filter(Boolean)),
+      );
+    }
+
+    return { targetRank: cleanedRank, neededRoles: cleanedRoles };
   }
 
   async create(ownerId: string, createZoneDto: CreateZoneDto) {
@@ -76,12 +105,20 @@ export class ZonesService {
       throw new BadRequestException('Game không tồn tại');
     }
 
+    const { targetRank, neededRoles } = this.normalizeAndValidateRankRoles(
+      game,
+      zoneData.targetRank,
+      zoneData.neededRoles,
+    );
+
     // Tạo zone + tags + contacts trong transaction để tránh partial data
     const zone = await this.prisma.$transaction(async (tx) => {
       // Bước 1: Tạo zone
       const newZone = await tx.zone.create({
         data: {
           ...zoneData,
+          targetRank: targetRank ?? null,
+          neededRoles: neededRoles ?? [],
           ownerId,
         },
       });
@@ -112,6 +149,7 @@ export class ZonesService {
 
     // Trả về zone đầy đủ
     await this.resetZoneListCache();
+    this.chatGateway.emitZonesChanged({ action: 'created', zoneId: zone.id });
     return this.findOneByOwner(zone.id, ownerId);
   }
 
@@ -143,6 +181,7 @@ export class ZonesService {
               id: true,
               name: true,
               iconUrl: true,
+              bannerUrl: true,
             },
           },
           _count: {
@@ -208,6 +247,7 @@ export class ZonesService {
               id: true,
               name: true,
               iconUrl: true,
+              bannerUrl: true,
             },
           },
           _count: {
@@ -241,10 +281,12 @@ export class ZonesService {
             id: true,
             name: true,
             iconUrl: true,
+            bannerUrl: true,
           },
         },
         group: {
           select: {
+            id: true,
             _count: { select: { members: true } },
           },
         },
@@ -265,14 +307,65 @@ export class ZonesService {
   }
 
   async search(dto: SearchZonesDto) {
-    const { q, gameId, sortBy = ZoneSortBy.NEWEST, page = 1, limit = 20 } = dto;
+    const {
+      q,
+      platform,
+      gameId,
+      targetRank,
+      role,
+      status,
+      sortBy = ZoneSortBy.NEWEST,
+      page = 1,
+      limit = 20,
+    } = dto;
     const skip = (page - 1) * limit;
 
     // Build where clause
     const where: Prisma.ZoneWhereInput = {};
 
+    if (platform) {
+      where.game = { platforms: { has: platform } };
+    }
+
     if (gameId) {
       where.gameId = gameId;
+    }
+
+    if (targetRank && targetRank.trim()) {
+      where.targetRank = {
+        equals: targetRank.trim(),
+        mode: 'insensitive',
+      };
+    }
+
+    if (role && role.trim()) {
+      const cleanRole = role.trim().toLowerCase();
+      const matchedRows = await this.prisma.$queryRaw<{ id: string }[]>`
+        SELECT id FROM "Zone"
+        WHERE EXISTS (
+          SELECT 1 FROM unnest("neededRoles") AS nr
+          WHERE LOWER(BTRIM(nr)) = ${cleanRole}
+        )
+      `;
+      const matchedIds = matchedRows.map((row) => row.id);
+      if (matchedIds.length === 0) {
+        return {
+          data: [],
+          meta: {
+            page,
+            limit,
+            total: 0,
+            totalPages: 0,
+            query: q || null,
+            sortBy,
+          },
+        };
+      }
+      where.id = { in: matchedIds };
+    }
+
+    if (status) {
+      where.status = status;
     }
 
     if (q && q.trim()) {
@@ -280,7 +373,9 @@ export class ZonesService {
       where.OR = [
         { title: { contains: searchTerm, mode: 'insensitive' } },
         { description: { contains: searchTerm, mode: 'insensitive' } },
+        { targetRank: { contains: searchTerm, mode: 'insensitive' } },
         { owner: { username: { contains: searchTerm, mode: 'insensitive' } } },
+        { game: { name: { contains: searchTerm, mode: 'insensitive' } } },
       ];
     }
 
@@ -315,16 +410,28 @@ export class ZonesService {
               id: true,
               username: true,
               avatarUrl: true,
+              gameProfiles: {
+                select: {
+                  gameId: true,
+                  ingameName: true,
+                  rank: true,
+                  roles: true,
+                  proofImageUrl: true,
+                },
+              },
             },
           },
           game: {
             select: {
               id: true,
               name: true,
+              iconUrl: true,
+              bannerUrl: true,
             },
           },
           group: {
             select: {
+              id: true,
               _count: { select: { members: true } },
             },
           },
@@ -339,7 +446,7 @@ export class ZonesService {
     ]);
 
     return {
-      data,
+      data: data.map((z) => ({ ...z, game: this.transformGameUrls(z.game) })),
       meta: {
         page,
         limit,
@@ -367,6 +474,15 @@ export class ZonesService {
             id: true,
             username: true,
             avatarUrl: true,
+            gameProfiles: {
+              select: {
+                gameId: true,
+                ingameName: true,
+                rank: true,
+                roles: true,
+                proofImageUrl: true,
+              },
+            },
           },
         },
         game: {
@@ -374,6 +490,7 @@ export class ZonesService {
             id: true,
             name: true,
             iconUrl: true,
+            bannerUrl: true,
           },
         },
         group: {
@@ -437,6 +554,7 @@ export class ZonesService {
             id: true,
             name: true,
             iconUrl: true,
+            bannerUrl: true,
           },
         },
       },
@@ -466,18 +584,32 @@ export class ZonesService {
     // Kiểm tra quyền sở hữu
     const zone = await this.prisma.zone.findFirst({
       where: { id, ownerId },
+      include: { game: true },
     });
     if (!zone) {
       throw new ForbiddenException('Bạn không có quyền sửa zone này');
     }
 
+    const { targetRank: validatedRank, neededRoles: validatedRoles } =
+      this.normalizeAndValidateRankRoles(
+        zone.game,
+        zoneData.targetRank,
+        zoneData.neededRoles,
+      );
+
+    const updatePayload: Prisma.ZoneUpdateInput = {
+      ...zoneData,
+      ...(validatedRank !== undefined ? { targetRank: validatedRank } : {}),
+      ...(validatedRoles !== undefined ? { neededRoles: validatedRoles } : {}),
+    };
+
     // Cập nhật zone + tags + contacts trong transaction để tránh partial data
     await this.prisma.$transaction(async (tx) => {
       // Bước 1: Cập nhật zone info nếu có
-      if (Object.keys(zoneData).length > 0) {
+      if (Object.keys(updatePayload).length > 0) {
         await tx.zone.update({
           where: { id },
-          data: zoneData,
+          data: updatePayload,
         });
       }
 
@@ -547,6 +679,7 @@ export class ZonesService {
 
     // Trả về zone đã cập nhật với đầy đủ relations
     await this.resetZoneListCache();
+    this.chatGateway.emitZonesChanged({ action: 'updated', zoneId: id });
     return this.findOneByOwner(id, ownerId);
   }
 
@@ -554,6 +687,14 @@ export class ZonesService {
     // Kiểm tra quyền sở hữu
     const zone = await this.prisma.zone.findFirst({
       where: { id, ownerId },
+      include: {
+        group: {
+          select: {
+            id: true,
+            members: { select: { userId: true } },
+          },
+        },
+      },
     });
     if (!zone) {
       throw new ForbiddenException('Bạn không có quyền xóa zone này');
@@ -565,6 +706,13 @@ export class ZonesService {
     });
 
     await this.resetZoneListCache();
+    this.chatGateway.emitZonesChanged({ action: 'deleted', zoneId: id });
+    if (zone.group) {
+      this.chatGateway.emitGroupChanged(
+        zone.group.members.map((m) => m.userId),
+        { action: 'dissolved', groupId: zone.group.id, zoneId: id },
+      );
+    }
     return { message: 'Zone đã được xóa thành công' };
   }
 
@@ -580,6 +728,7 @@ export class ZonesService {
     });
 
     await this.resetZoneListCache();
+    this.chatGateway.emitZonesChanged({ action: 'deleted', zoneId: id });
     return { message: 'Zone đã được xóa bởi admin' };
   }
 
@@ -611,9 +760,12 @@ export class ZonesService {
         include: {
           tags: { include: { tag: true } },
           owner: { select: { id: true, username: true, avatarUrl: true } },
-          game: { select: { id: true, name: true, iconUrl: true } },
+          game: {
+            select: { id: true, name: true, iconUrl: true, bannerUrl: true },
+          },
           group: {
             select: {
+              id: true,
               _count: { select: { members: true } },
             },
           },
@@ -644,6 +796,7 @@ export class ZonesService {
         game: { select: { id: true, name: true, iconUrl: true } },
         group: {
           select: {
+            id: true,
             _count: { select: { members: true } },
           },
         },

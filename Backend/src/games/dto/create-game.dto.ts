@@ -6,6 +6,7 @@ import {
   IsBoolean,
   IsArray,
 } from 'class-validator';
+import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Platform } from '@prisma/client';
 
 export class CreateGameDto {
@@ -29,4 +30,22 @@ export class CreateGameDto {
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;
+
+  @ApiPropertyOptional({
+    type: [String],
+    example: ['Sắt', 'Đồng', 'Bạc', 'Vàng', 'Bạch Kim', 'Kim Cương', 'Cao Thủ'],
+  })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  availableRanks?: string[];
+
+  @ApiPropertyOptional({
+    type: [String],
+    example: ['Top', 'Rừng', 'Mid', 'AD', 'Support'],
+  })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  availableRoles?: string[];
 }

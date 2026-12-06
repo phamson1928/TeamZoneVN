@@ -1,13 +1,20 @@
 import {
   ForbiddenException,
+  Inject,
   Injectable,
   NotFoundException,
+  forwardRef,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { ChatGateway } from '../chat/chat.gateway';
 
 @Injectable()
 export class MessagesService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    @Inject(forwardRef(() => ChatGateway))
+    private chatGateway: ChatGateway,
+  ) {}
 
   /**
    * Lấy lịch sử chat của một group (chỉ member mới được xem).
@@ -106,6 +113,7 @@ export class MessagesService {
       where: { id: messageId },
     });
 
+    this.chatGateway.emitMessageDeleted(message.groupId, messageId);
     return { message: 'Đã xóa tin nhắn' };
   }
 
@@ -169,6 +177,7 @@ export class MessagesService {
       where: { id: messageId },
     });
 
+    this.chatGateway.emitMessageDeleted(message.groupId, messageId);
     return { message: 'Admin đã xóa tin nhắn' };
   }
 }

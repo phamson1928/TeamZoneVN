@@ -4,7 +4,6 @@ import {
   Delete,
   Param,
   Query,
-  Req,
   UseGuards,
 } from '@nestjs/common';
 import {
@@ -17,6 +16,7 @@ import {
 import { MessagesService } from './messages.service';
 import { MessageQueryDto } from './dto/message-query.dto';
 import { Roles } from '../common/decorators/roles.decorator';
+import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 
@@ -35,12 +35,12 @@ export class MessagesController {
   @ApiResponse({ status: 403, description: 'Không có quyền xem' })
   @ApiResponse({ status: 404, description: 'Group không tồn tại' })
   getGroupMessages(
-    @Req() req: any,
+    @CurrentUser('sub') userId: string,
     @Param('groupId') groupId: string,
     @Query() query: MessageQueryDto,
   ) {
     return this.messagesService.getGroupMessages(
-      req.user.sub,
+      userId,
       groupId,
       query.page,
       query.limit,
@@ -54,8 +54,8 @@ export class MessagesController {
   @ApiResponse({ status: 401, description: 'Chưa xác thực' })
   @ApiResponse({ status: 403, description: 'Không có quyền xóa' })
   @ApiResponse({ status: 404, description: 'Tin nhắn không tồn tại' })
-  deleteMessage(@Req() req: any, @Param('id') id: string) {
-    return this.messagesService.deleteMessage(req.user.sub, id);
+  deleteMessage(@CurrentUser('sub') userId: string, @Param('id') id: string) {
+    return this.messagesService.deleteMessage(userId, id);
   }
 
   @Roles('ADMIN')

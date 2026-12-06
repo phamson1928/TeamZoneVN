@@ -1,4 +1,13 @@
-import { Controller, Delete, Get, Param, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+} from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiOperation,
@@ -8,9 +17,11 @@ import {
 } from '@nestjs/swagger';
 import { LeaderboardService } from './leaderboard.service';
 import { CurrentUser } from 'src/common/decorators/current-user.decorator';
+import { Public } from 'src/common/decorators/public.decorator';
 import { LeaderboardQueryDto } from './dto/leaderboard-query.dto';
+import { CreateTeammateReviewDto } from './dto/create-teammate-review.dto';
 
-@ApiTags('Leaderboard')
+@ApiTags('Leaderboard & Reputation')
 @ApiBearerAuth('access-token')
 @Controller()
 export class LeaderboardController {
@@ -42,10 +53,60 @@ export class LeaderboardController {
     return this.leaderboardService.getUserLikeCount(userId, requesterId);
   }
 
+  @Public()
   @ApiOperation({ summary: 'Bảng xếp hạng top users theo số like' })
   @ApiResponse({ status: 200, description: 'Bảng xếp hạng' })
   @Get('leaderboard/users')
   getLeaderboard(@Query() query: LeaderboardQueryDto) {
     return this.leaderboardService.getLeaderboard(query);
+  }
+
+  @ApiOperation({
+    summary: 'Đánh giá uy tín đồng đội (chỉ giữa các thành viên chung Group)',
+  })
+  @ApiParam({ name: 'groupId', description: 'Group ID (UUID)' })
+  @ApiResponse({ status: 201, description: 'Đã gửi đánh giá uy tín' })
+  @Post('groups/:groupId/reviews')
+  createTeammateReview(
+    @CurrentUser('sub') reviewerId: string,
+    @Param('groupId', ParseUUIDPipe) groupId: string,
+    @Body() dto: CreateTeammateReviewDto,
+  ) {
+    return this.leaderboardService.createTeammateReview(
+      reviewerId,
+      groupId,
+      dto,
+    );
+  }
+
+  @ApiOperation({
+    summary: 'Danh sách thành viên bạn đã đánh giá trong một Group',
+  })
+  @ApiParam({ name: 'groupId', description: 'Group ID (UUID)' })
+  @Get('groups/:groupId/reviews/me')
+  getMyGroupReviews(
+    @CurrentUser('sub') reviewerId: string,
+    @Param('groupId', ParseUUIDPipe) groupId: string,
+  ) {
+    return this.leaderboardService.getMyGroupReviews(reviewerId, groupId);
+  }
+
+  @Public()
+  @ApiOperation({
+    summary: 'Xem thống kê uy tín từ đồng đội của một người dùng',
+  })
+  @ApiParam({ name: 'id', description: 'User ID (UUID)' })
+  @Get('users/:id/reputation')
+  getUserReputation(@Param('id', ParseUUIDPipe) userId: string) {
+    return this.leaderboardService.getUserReputation(userId);
+  }
+
+  @Public()
+  @ApiOperation({
+    summary: 'Bảng xếp hạng uy tín dựa trên đánh giá của đồng đội cùng Group',
+  })
+  @Get('leaderboard/reputation')
+  getReputationLeaderboard(@Query() query: LeaderboardQueryDto) {
+    return this.leaderboardService.getReputationLeaderboard(query);
   }
 }

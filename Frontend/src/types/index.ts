@@ -32,6 +32,8 @@ export interface Game {
   bannerUrl: string;
   isActive: boolean;
   platforms: Platform[];
+  availableRanks?: string[];
+  availableRoles?: string[];
   createdAt: string;
   _count?: {
     zones: number;
@@ -43,11 +45,27 @@ export interface UserGameProfile {
   id: string;
   userId: string;
   gameId: string;
+  ingameName?: string | null;
+  rank?: string | null;
+  roles?: string[];
+  proofImageUrl?: string | null;
+  updatedAt?: string;
   game: {
+    id?: string;
     name: string;
     iconUrl: string;
     bannerUrl?: string;
+    availableRanks?: string[];
+    availableRoles?: string[];
   };
+}
+
+export interface ZoneOwnerGameProfile {
+  gameId: string;
+  ingameName?: string | null;
+  rank?: string | null;
+  roles?: string[];
+  proofImageUrl?: string | null;
 }
 
 export interface Zone {
@@ -58,6 +76,8 @@ export interface Zone {
   description: string;
   contactInfo?: string | null;
   requiredPlayers: number;
+  targetRank?: string | null;
+  neededRoles?: string[];
   status: ZoneStatus;
   createdAt: string;
   tags: ZoneTagRelation[];
@@ -66,6 +86,7 @@ export interface Zone {
     id: string;
     username: string;
     avatarUrl?: string | null;
+    gameProfiles?: ZoneOwnerGameProfile[];
   };
   game?: Game;
   group?: {
@@ -230,4 +251,44 @@ export interface LeaderboardUser {
   avatarUrl?: string | null;
   likeCount: number;
   gameProfile?: UserGameProfile;
+}
+
+export type ReputationTag =
+  | 'ACCURATE_RANK'
+  | 'GOOD_COMMUNICATION'
+  | 'PUNCTUAL'
+  | 'FRIENDLY'
+  | 'CARRY';
+
+export interface UserReputation {
+  userId: string;
+  totalReviews: number;
+  totalTags: number;
+  tagCounts: Record<ReputationTag, number>;
+}
+
+export interface ReputationLeaderboardUser {
+  rank: number;
+  userId: string;
+  username: string;
+  avatarUrl?: string | null;
+  reputationScore: number;
+}
+
+export interface QuickMatchStatus {
+  inQueue: boolean;
+  queueCount: number;
+  entry: {
+    id: string;
+    gameId: string;
+    requiredPlayers: number;
+    rank?: string | null;
+    role?: string | null;
+    createdAt: string;
+    game?: {
+      id: string;
+      name: string;
+      iconUrl?: string | null;
+    };
+  } | null;
 }

@@ -75,4 +75,28 @@ export class FilesController {
   async uploadAvatar(@UploadedFile() file: Express.Multer.File) {
     return this.filesService.uploadFile(file, 'game-assets', 'avatars');
   }
+
+  @Post('upload/rank-proof')
+  @ApiOperation({ summary: 'Tải lên ảnh chụp hồ sơ game để xác thực Rank' })
+  @Roles('USER', 'ADMIN')
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: {
+        file: {
+          type: 'string',
+          format: 'binary',
+        },
+      },
+    },
+  })
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: 5 * 1024 * 1024 }, // 5MB
+    }),
+  )
+  async uploadRankProof(@UploadedFile() file: Express.Multer.File) {
+    return this.filesService.uploadFile(file, 'game-assets', 'rank-proofs');
+  }
 }

@@ -66,7 +66,10 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     console.log(`[Chat] Client connected: ${client.id}`);
 
     // Verify JWT token ngay từ handshake để set presence
-    const rawToken: string = client.handshake.auth?.token || '';
+    const rawToken =
+      typeof client.handshake.auth?.token === 'string'
+        ? client.handshake.auth.token
+        : '';
     const token = rawToken.replace('Bearer ', '').trim();
     if (token) {
       try {
@@ -76,6 +79,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
         (client.data as SocketData).user = payload;
 
         await this.redis.setex(`presence:${payload.sub}`, 60, client.id);
+        await client.join(`user:${payload.sub}`);
         client.broadcast.emit('user:online', {
           userId: payload.sub,
         });
@@ -256,5 +260,39 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     payload: { notification: unknown; unreadCount: number },
   ) {
     this.server.to(`user:${userId}`).emit('notification:new', payload);
+  }
+
+  emitQuickMatchFound(userId: string, payload: Record<string, unknown>) {
+    this.server.to(`user:${userId}`).emit('quickMatch:found', payload);
+  }
+
+  emitZonesChanged(payload: { action: string; zoneId: string }) {
+    this.server.emit('zones:changed', payload);
+  }
+
+  emitZoneRequestsChanged(ownerId: string, payload: { zoneId: string }) {
+    this.server.to(`user:${ownerId}`).emit('zone:requests:changed', payload);
+  }
+
+  emitGroupChanged(
+    userIds: string[],
+    payload: { action: string; groupId: string; zoneId?: string },
+  ) {
+    this.server.to(`group:${payload.groupId}`).emit('group:changed', payload);
+    for (const uid of userIds) {
+      this.server.to(`user:${uid}`).emit('groups:changed', payload);
+    }
+  }
+
+  emitMessageDeleted(groupId: string, messageId: string) {
+    this.server
+      .to(`group:${groupId}`)
+      .emit('messageDeleted', { id: messageId, groupId });
+  }
+
+  emitFriendsChanged(userIds: string[], payload: { action: string }) {
+    for (const uid of userIds) {
+      this.server.to(`user:${uid}`).emit('friends:changed', payload);
+    }
   }
 }

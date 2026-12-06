@@ -1,5 +1,6 @@
 import { ContactMethodType } from '@prisma/client';
 import {
+  IsArray,
   IsBoolean,
   IsEnum,
   IsInt,
@@ -30,13 +31,33 @@ export class CreateZoneDto {
   @IsString()
   gameId: string = '';
 
-  @ApiProperty({ example: 'Cần 2 bạn có mic, chơi buổi tối' })
+  @ApiProperty({ example: 'Tìm đồng đội leo rank buổi tối' })
   @IsString()
   description: string = '';
 
   @ApiProperty({ example: 'Sức mạnh đồng đội - Valorant' })
   @IsString()
   title: string = '';
+
+  @ApiPropertyOptional({
+    example: 'Kim Cương',
+    description: 'Mức rank mục tiêu',
+    maxLength: 60,
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  targetRank?: string;
+
+  @ApiPropertyOptional({
+    type: [String],
+    example: ['Rừng', 'Support'],
+    description: 'Các vị trí (Role) đang cần tuyển',
+  })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  neededRoles?: string[];
 
   @ApiPropertyOptional({
     type: [String],

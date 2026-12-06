@@ -1,14 +1,15 @@
-import React, { useCallback, useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   StyleSheet,
   Text,
   View,
   FlatList,
+  ScrollView,
   TouchableOpacity,
   RefreshControl,
   ActivityIndicator,
   StatusBar,
-  Animated
+  Animated,
 } from 'react-native';
 import { Image } from 'expo-image';
 import { useNavigation, useRoute, RouteProp, useFocusEffect } from '@react-navigation/native';
@@ -19,10 +20,10 @@ import {
   ArrowLeft,
   Plus,
   Users,
-  Mic,
   Zap,
   Gamepad2,
   Clock,
+  Award,
 } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -71,6 +72,8 @@ export const TeamZoneVNsScreen = () => {
   const route = useRoute<TeamZoneVNsScreenRouteProp>();
   const { gameId, gameName } = route.params;
   const insets = useSafeAreaInsets();
+  const [selectedRank, setSelectedRank] = useState<string>('');
+  const [selectedRole, setSelectedRole] = useState<string>('');
 
   const { data: game, isLoading: isLoadingGame } = useQuery({
     queryKey: ['game', gameId],
@@ -81,13 +84,32 @@ export const TeamZoneVNsScreen = () => {
   });
 
   const { data: zones = [], isLoading: isLoadingZones, refetch } = useQuery({
-    queryKey: ['zones', gameId],
+    queryKey: ['zones', gameId, selectedRank, selectedRole],
     queryFn: async () => {
       const response = await apiClient.get('/zones/search', {
-        params: { gameId, limit: 50 },
+        params: {
+          gameId,
+          targetRank: selectedRank || undefined,
+          role: selectedRole || undefined,
+          limit: 50,
+        },
       });
       return response.data.data.data as Zone[];
     },
+  });
+
+  const { data: filterSourceZones = [] } = useQuery({
+    queryKey: ['zones', 'filter-options', gameId],
+    queryFn: async () => {
+      const response = await apiClient.get('/zones/search', {
+        params: {
+          gameId,
+          limit: 100,
+        },
+      });
+      return response.data.data.data as Zone[];
+    },
+    staleTime: 30_000,
   });
 
   const isLoading = isLoadingGame || isLoadingZones;
@@ -139,15 +161,134 @@ export const TeamZoneVNsScreen = () => {
     </View>
   );
 
-  const renderSectionHeader = () => (
-    <View style={styles.sectionHeader}>
-      <View style={styles.sectionHeaderLeft}>
-        <View style={styles.sectionDot} />
-        <Text style={styles.sectionHeaderText}>DANH SÁCH PHÒNG</Text>
+  const renderSectionHeader = () => {
+    const availableRanks = Array.from(
+      new Set([
+        ...(game?.availableRanks ?? []),
+        ...filterSourceZones
+          .map(z => z.targetRank?.trim())
+          .filter((v): v is string => Boolean(v)),
+        ...(selectedRank ? [selectedRank] : []),
+      ]),
+    );
+    const availableRoles = Array.from(
+      new Set([
+        ...(game?.availableRoles ?? []),
+        ...filterSourceZones.flatMap(z => z.neededRoles ?? []),
+        ...(selectedRole ? [selectedRole] : []),
+      ]),
+    );
+
+    return (
+      <View>
+        {(availableRanks.length > 0 || availableRoles.length > 0) && (
+          <View style={styles.filterChipsSection}>
+            {availableRanks.length > 0 && (
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.filterChipsScroll}
+              >
+                <TouchableOpacity
+                  style={[
+                    styles.filterChip,
+                    !selectedRank && styles.filterChipActive,
+                  ]}
+                  onPress={() => setSelectedRank('')}
+                >
+                  <Text
+                    style={[
+                      styles.filterChipText,
+                      !selectedRank && styles.filterChipTextActive,
+                    ]}
+                  >
+                    Mọi Rank
+                  </Text>
+                </TouchableOpacity>
+                {availableRanks.map(r => {
+                  const active = selectedRank === r;
+                  return (
+                    <TouchableOpacity
+                      key={r}
+                      style={[
+                        styles.filterChip,
+                        active && styles.filterChipActive,
+                      ]}
+                      onPress={() => setSelectedRank(active ? '' : r)}
+                    >
+                      <Text
+                        style={[
+                          styles.filterChipText,
+                          active && styles.filterChipTextActive,
+                        ]}
+                      >
+                        {r}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+            )}
+
+            {availableRoles.length > 0 && (
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.filterChipsScroll}
+              >
+                <TouchableOpacity
+                  style={[
+                    styles.filterChip,
+                    !selectedRole && styles.filterChipActive,
+                  ]}
+                  onPress={() => setSelectedRole('')}
+                >
+                  <Text
+                    style={[
+                      styles.filterChipText,
+                      !selectedRole && styles.filterChipTextActive,
+                    ]}
+                  >
+                    Mọi Role
+                  </Text>
+                </TouchableOpacity>
+                {availableRoles.map(role => {
+                  const active = selectedRole === role;
+                  return (
+                    <TouchableOpacity
+                      key={role}
+                      style={[
+                        styles.filterChip,
+                        active && styles.filterChipActive,
+                      ]}
+                      onPress={() => setSelectedRole(active ? '' : role)}
+                    >
+                      <Text
+                        style={[
+                          styles.filterChipText,
+                          active && styles.filterChipTextActive,
+                        ]}
+                      >
+                        {role}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+            )}
+          </View>
+        )}
+
+        <View style={styles.sectionHeader}>
+          <View style={styles.sectionHeaderLeft}>
+            <View style={styles.sectionDot} />
+            <Text style={styles.sectionHeaderText}>DANH SÁCH PHÒNG</Text>
+          </View>
+          <Text style={styles.sectionCount}>{zones.length} phòng</Text>
+        </View>
       </View>
-      <Text style={styles.sectionCount}>{zones.length} phòng</Text>
-    </View>
-  );
+    );
+  };
 
   const renderZoneItem = ({ item }: { item: Zone }) => {
     const borderColor = getBorderColorById(item.id);
@@ -158,8 +299,7 @@ export const TeamZoneVNsScreen = () => {
     const progress = Math.min(currentPlayers / (maxPlayers || 1), 1);
     const isFull = item.status === 'FULL' || currentPlayers >= maxPlayers;
 
-    const micTag = item.tags?.find(t => t.tag?.name?.toLowerCase().includes('mic'));
-    const otherTags = item.tags?.filter(t => !t.tag?.name?.toLowerCase().includes('mic')) || [];
+    const otherTags = item.tags || [];
     const displayTags = otherTags.slice(0, 3);
     const remainingTags = otherTags.length - 3;
 
@@ -213,15 +353,20 @@ export const TeamZoneVNsScreen = () => {
           <Text style={styles.zoneTitle} numberOfLines={1}>{item.title}</Text>
           <Text style={styles.zoneDesc} numberOfLines={2}>{item.description}</Text>
 
-          {/* Tags */}
-          {(otherTags.length > 0 || micTag) && (
+          {/* Rank, Roles & Tags */}
+          {(otherTags.length > 0 || item.targetRank || (item.neededRoles && item.neededRoles.length > 0)) && (
             <View style={styles.tagsRow}>
-              {micTag && (
-                <View style={styles.micBadge}>
-                  <Mic size={10} color="#2563FF" />
-                  <Text style={styles.micBadgeText}>VOICE</Text>
+              {item.targetRank && (
+                <View style={styles.rankBadge}>
+                  <Award size={10} color="#F59E0B" />
+                  <Text style={styles.rankBadgeText}>{item.targetRank}</Text>
                 </View>
               )}
+              {item.neededRoles?.slice(0, 2).map(role => (
+                <View key={role} style={styles.micBadge}>
+                  <Text style={styles.micBadgeText}>{role}</Text>
+                </View>
+              ))}
               {displayTags.map(t => (
                 <View key={t.tag.id} style={styles.tagChip}>
                   <Text style={styles.tagText}>#{t.tag.name}</Text>
@@ -560,6 +705,50 @@ const styles = StyleSheet.create({
     gap: 4,
     borderWidth: 1,
     borderColor: 'rgba(37,99,255,0.25)',
+  },
+  rankBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(245,158,11,0.14)',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 12,
+    gap: 4,
+    borderWidth: 1,
+    borderColor: 'rgba(245,158,11,0.3)',
+  },
+  rankBadgeText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#FBBF24',
+  },
+  filterChipsSection: {
+    gap: 8,
+    marginBottom: 12,
+  },
+  filterChipsScroll: {
+    paddingHorizontal: 16,
+    gap: 8,
+  },
+  filterChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: theme.colors.surface,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+  },
+  filterChipActive: {
+    backgroundColor: 'rgba(37,99,255,0.2)',
+    borderColor: theme.colors.primary,
+  },
+  filterChipText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: theme.colors.textSecondary,
+  },
+  filterChipTextActive: {
+    color: '#FFFFFF',
   },
   micBadgeText: {
     fontSize: 10,

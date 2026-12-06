@@ -51,11 +51,25 @@ export class GlobalExceptionFilter implements ExceptionFilter {
 
       errorCode = this.getErrorCode(status);
     } else if (exception instanceof Error) {
-      message = exception.message;
       this.logger.error(
         `Unhandled exception: ${exception.message}`,
         exception.stack,
       );
+
+      const isDatabaseUnavailable =
+        exception.message.includes("Can't reach database server") ||
+        exception.message.includes('PrismaClientInitializationError') ||
+        exception.message.includes('ECONNREFUSED') ||
+        exception.message.includes('ETIMEDOUT');
+
+      if (isDatabaseUnavailable) {
+        status = HttpStatus.SERVICE_UNAVAILABLE;
+        errorCode = 'DATABASE_UNAVAILABLE';
+        message =
+          'Máy chủ cơ sở dữ liệu tạm thời không phản hồi, vui lòng thử lại sau.';
+      } else {
+        message = 'Lỗi hệ thống nội bộ, vui lòng thử lại sau.';
+      }
     }
 
     const errorResponse: ErrorResponse = {

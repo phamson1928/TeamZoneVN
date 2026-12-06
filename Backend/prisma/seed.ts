@@ -16,6 +16,7 @@ import {
   ZoneStatus,
 } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
+import { applyLeaderboardReviews, applyRankRoleData } from './seed-rank-role';
 
 const prisma = new PrismaClient();
 
@@ -100,6 +101,7 @@ async function main() {
   const preservedIds = preservedGoogleUsers.map((u) => u.id);
 
   // Clean demo tables in dependency order
+  await prisma.teammateReview.deleteMany();
   await prisma.message.deleteMany();
   await prisma.groupMember.deleteMany();
   await prisma.group.deleteMany();
@@ -819,6 +821,8 @@ async function main() {
   console.log(
     `Seeded ${Object.keys(users).length} users, ${gameData.length} games, ${zoneData.length} zones, ${groupDefinitions.length} groups, ${chatEntries.length} messages, ${userLikeRows.length} likes, ${friendships.length} friendships, ${reportSpecs.length} reports.`,
   );
+  await applyRankRoleData(prisma);
+  await applyLeaderboardReviews(prisma);
   console.log('Seeding completed successfully.');
   console.log(`Demo password: ${DEMO_PASSWORD}`);
 }

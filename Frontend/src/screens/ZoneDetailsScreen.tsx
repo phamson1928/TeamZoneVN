@@ -8,6 +8,7 @@ import {
   Animated,
   Platform,
   Modal,
+  Pressable,
 } from 'react-native';
 import { Image } from 'expo-image';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -25,6 +26,8 @@ import {
   Hash,
   Check,
   X,
+  Award,
+  Image as ImageIcon,
 } from 'lucide-react-native';
 import { Container } from '../components/Container';
 import { Button } from '../components/Button';
@@ -94,6 +97,7 @@ export const ZoneDetailsScreen = () => {
   const { zoneId } = route.params;
   const queryClient = useQueryClient();
   const currentUser = useAuthStore(state => state.user);
+  const [previewProofUrl, setPreviewProofUrl] = useState<string | null>(null);
 
   const [modalConfig, setModalConfig] = useState<{
     visible: boolean;
@@ -389,6 +393,33 @@ export const ZoneDetailsScreen = () => {
 
   return (
     <Container>
+      <Modal
+        visible={previewProofUrl !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPreviewProofUrl(null)}
+        statusBarTranslucent
+      >
+        <Pressable
+          style={styles.proofModalOverlay}
+          onPress={() => setPreviewProofUrl(null)}
+        >
+          <TouchableOpacity
+            style={styles.proofModalClose}
+            onPress={() => setPreviewProofUrl(null)}
+          >
+            <X size={24} color="#FFF" />
+          </TouchableOpacity>
+          {previewProofUrl && (
+            <Image
+              source={{ uri: previewProofUrl }}
+              style={styles.proofModalImage}
+              contentFit="contain"
+            />
+          )}
+        </Pressable>
+      </Modal>
+
       <View style={styles.header}>
         <TouchableOpacity
           onPress={() => {
@@ -451,6 +482,23 @@ export const ZoneDetailsScreen = () => {
         {/* Title & Description */}
         <Text style={styles.title}>{zone.title}</Text>
         <Text style={styles.description}>{zone.description}</Text>
+
+        {/* Rank & Role Requirements */}
+        {(zone.targetRank || (zone.neededRoles && zone.neededRoles.length > 0)) && (
+          <View style={styles.reqBadgesRow}>
+            {zone.targetRank && (
+              <View style={styles.reqRankBadge}>
+                <Award size={12} color="#F59E0B" />
+                <Text style={styles.reqRankText}>Rank: {zone.targetRank}</Text>
+              </View>
+            )}
+            {zone.neededRoles?.map(role => (
+              <View key={role} style={styles.reqRoleBadge}>
+                <Text style={styles.reqRoleText}>Cần: {role}</Text>
+              </View>
+            ))}
+          </View>
+        )}
 
         {/* Game Info - Modern Card */}
         {zone.game && (
@@ -687,33 +735,60 @@ export const ZoneDetailsScreen = () => {
         {/* Owner Section */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Chủ phòng</Text>
-          <View style={styles.ownerCard}>
-            {zone.owner?.avatarUrl ? (
-              <Image
-                source={{ uri: zone.owner.avatarUrl }}
-                style={styles.ownerAvatar}
-                contentFit="cover"
-                transition={500}
-                cachePolicy="disk"
-              />
-            ) : (
-              <View style={styles.ownerAvatarPlaceholder}>
-                <User color={theme.colors.text} size={24} />
-              </View>
-            )}
-            <View style={styles.ownerInfo}>
-              <Text style={styles.ownerName}>
-                {zone.owner?.username ?? 'Unknown'}
-              </Text>
-              <View style={styles.ownerMeta}>
-                <Clock color={theme.colors.textSecondary} size={12} />
-                <Text style={styles.ownerDate}>
-                  Tham gia{' '}
-                  {new Date(zone.createdAt).toLocaleDateString('vi-VN')}
-                </Text>
-              </View>
-            </View>
-          </View>
+          {(() => {
+            const ownerGameProfile = zone.owner?.gameProfiles?.find(
+              gp => gp.gameId === zone.gameId,
+            );
+            return (
+              <TouchableOpacity
+                style={styles.ownerCard}
+                activeOpacity={0.8}
+                onPress={() =>
+                  (navigation as any).navigate('PublicProfile', {
+                    userId: zone.ownerId,
+                  })
+                }
+              >
+                {zone.owner?.avatarUrl ? (
+                  <Image
+                    source={{ uri: zone.owner.avatarUrl }}
+                    style={styles.ownerAvatar}
+                    contentFit="cover"
+                    transition={500}
+                    cachePolicy="disk"
+                  />
+                ) : (
+                  <View style={styles.ownerAvatarPlaceholder}>
+                    <User color={theme.colors.text} size={24} />
+                  </View>
+                )}
+                <View style={styles.ownerInfo}>
+                  <Text style={styles.ownerName}>
+                    {zone.owner?.username ?? 'Unknown'}
+                  </Text>
+                  <View style={styles.ownerMeta}>
+                    <Clock color={theme.colors.textSecondary} size={12} />
+                    <Text style={styles.ownerDate}>
+                      {ownerGameProfile?.rank
+                        ? `Rank ${ownerGameProfile.rank}`
+                        : `Tham gia ${new Date(zone.createdAt).toLocaleDateString('vi-VN')}`}
+                    </Text>
+                  </View>
+                </View>
+                {ownerGameProfile?.proofImageUrl && (
+                  <TouchableOpacity
+                    style={styles.ownerProofBtn}
+                    onPress={() =>
+                      setPreviewProofUrl(ownerGameProfile.proofImageUrl!)
+                    }
+                  >
+                    <ImageIcon size={13} color="#34D399" />
+                    <Text style={styles.ownerProofText}>Ảnh Rank</Text>
+                  </TouchableOpacity>
+                )}
+              </TouchableOpacity>
+            );
+          })()}
         </View>
 
         {/* Join Requests Section — Owner only */}
@@ -738,7 +813,15 @@ export const ZoneDetailsScreen = () => {
               <View style={styles.requestsList}>
                 {pendingRequests.map((req, index) => (
                   <View key={req.id || `req-${index}`} style={styles.requestCard}>
-                    <View style={styles.requestUserRow}>
+                    <TouchableOpacity
+                      style={styles.requestUserRow}
+                      activeOpacity={0.75}
+                      onPress={() =>
+                        (navigation as any).navigate('PublicProfile', {
+                          userId: req.user.id,
+                        })
+                      }
+                    >
                       {req.user.avatarUrl ? (
                         <Image
                           source={{ uri: req.user.avatarUrl }}
@@ -758,10 +841,15 @@ export const ZoneDetailsScreen = () => {
                           </Text>
                         </View>
                       )}
-                      <Text style={styles.requestUsername}>
-                        {req.user.username}
-                      </Text>
-                    </View>
+                      <View>
+                        <Text style={styles.requestUsername}>
+                          {req.user.username}
+                        </Text>
+                        <Text style={styles.requestViewProfileHint}>
+                          Chạm để xem hồ sơ & ảnh Rank
+                        </Text>
+                      </View>
+                    </TouchableOpacity>
                     <View style={styles.requestActions}>
                       <TouchableOpacity
                         style={[styles.requestBtn, styles.rejectBtn]}
@@ -1513,5 +1601,79 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '700',
     color: '#FFF',
+  },
+  reqBadgesRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 16,
+  },
+  reqRankBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: 'rgba(245, 158, 11, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(245, 158, 11, 0.35)',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+  },
+  reqRankText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#FBBF24',
+  },
+  reqRoleBadge: {
+    backgroundColor: 'rgba(37, 99, 255, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(37, 99, 255, 0.3)',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+  },
+  reqRoleText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#93C5FD',
+  },
+  ownerProofBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: 'rgba(16, 185, 129, 0.14)',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  ownerProofText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#34D399',
+  },
+  requestViewProfileHint: {
+    fontSize: 11,
+    color: theme.colors.primary,
+    marginTop: 2,
+  },
+  proofModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.92)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 16,
+  },
+  proofModalClose: {
+    position: 'absolute',
+    top: 48,
+    right: 20,
+    zIndex: 10,
+    padding: 8,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    borderRadius: 20,
+  },
+  proofModalImage: {
+    width: '100%',
+    height: '78%',
   },
 });

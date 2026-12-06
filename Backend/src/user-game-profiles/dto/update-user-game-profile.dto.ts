@@ -1,11 +1,38 @@
-import { ApiProperty } from '@nestjs/swagger';
-import { IsNotEmpty, IsUUID } from 'class-validator';
+import { ApiPropertyOptional } from '@nestjs/swagger';
+import {
+  IsArray,
+  IsOptional,
+  IsString,
+  IsUrl,
+  MaxLength,
+  ValidateIf,
+} from 'class-validator';
 
-// UpdateUserGameProfileDto: không còn trường nào để cập nhật ngoài gameId
-// Giữ file lại để không break import, nhưng thực tế endpoint update có thể bị loại bỏ
 export class UpdateUserGameProfileDto {
-  @ApiProperty({ example: 'game-uuid-here' })
-  @IsUUID()
-  @IsNotEmpty()
-  gameId!: string;
+  @ApiPropertyOptional({ example: 'ProGamer#VN1', maxLength: 100 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  ingameName?: string;
+
+  @ApiPropertyOptional({ example: 'Tinh Anh', maxLength: 60 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  rank?: string;
+
+  @ApiPropertyOptional({ type: [String], example: ['AD', 'SP'] })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  roles?: string[];
+
+  @ApiPropertyOptional({
+    example:
+      'https://example.supabase.co/storage/v1/object/public/game-assets/rank-proofs/abc.png',
+  })
+  @IsOptional()
+  @ValidateIf((_o, value) => value !== null && value !== '')
+  @IsUrl({ require_tld: false })
+  proofImageUrl?: string;
 }

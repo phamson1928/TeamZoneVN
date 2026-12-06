@@ -25,6 +25,7 @@ import { FriendsModule } from './friends/friends.module';
 import { ZoneInvitesModule } from './zone-invites/zone-invites.module';
 import { LeaderboardModule } from './leaderboard/leaderboard.module';
 import { BlocksModule } from './blocks/blocks.module';
+import { QuickMatchModule } from './quick-match/quick-match.module';
 import { RedisModule } from './common/redis/redis.module';
 import { RedisThrottlerStorage } from './common/redis/redis-throttler-storage';
 
@@ -91,6 +92,7 @@ import { RedisThrottlerStorage } from './common/redis/redis-throttler-storage';
     ZoneInvitesModule,
     LeaderboardModule,
     BlocksModule,
+    QuickMatchModule,
   ],
   controllers: [AppController],
   providers: [

@@ -32,11 +32,13 @@ export class GamesService {
     return trimmed;
   }
 
-  private transformGameUrls(game: any) {
+  private transformGameUrls<
+    T extends { iconUrl?: string | null; bannerUrl?: string | null },
+  >(game: T | null): T | null {
     if (!game) return game;
 
-    const transform = (path: string | null) => {
-      if (!path) return path;
+    const transform = (path: string | null | undefined) => {
+      if (!path) return path ?? null;
       if (path.startsWith('http')) return path;
       return `${this.storageBaseUrl}/${path}`;
     };
@@ -48,6 +50,20 @@ export class GamesService {
     };
   }
 
+  private normalizeStringList(items?: string[]): string[] | undefined {
+    if (items === undefined) return undefined;
+    const seen = new Set<string>();
+    const result: string[] = [];
+    for (const raw of items) {
+      const cleaned = raw.trim();
+      if (cleaned && !seen.has(cleaned)) {
+        seen.add(cleaned);
+        result.push(cleaned);
+      }
+    }
+    return result;
+  }
+
   async create(dto: CreateGameDto) {
     const game = await this.prisma.game.create({
       data: {
@@ -56,6 +72,8 @@ export class GamesService {
         bannerUrl: this.normalizeAssetPath(dto.bannerUrl) ?? null,
         platforms: dto.platforms?.length ? dto.platforms : [Platform.PC],
         isActive: dto.isActive ?? true,
+        availableRanks: this.normalizeStringList(dto.availableRanks) ?? [],
+        availableRoles: this.normalizeStringList(dto.availableRoles) ?? [],
       },
     });
     await this.cache.del('games');
@@ -71,6 +89,8 @@ export class GamesService {
         name: true,
         isActive: true,
         platforms: true,
+        availableRanks: true,
+        availableRoles: true,
         createdAt: true,
         iconUrl: true,
         bannerUrl: true,
@@ -96,6 +116,8 @@ export class GamesService {
         iconUrl: true,
         bannerUrl: true,
         platforms: true,
+        availableRanks: true,
+        availableRoles: true,
         _count: {
           select: { zones: true },
         },
@@ -141,6 +163,12 @@ export class GamesService {
           : {}),
         ...(dto.platforms !== undefined ? { platforms: dto.platforms } : {}),
         ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
+        ...(dto.availableRanks !== undefined
+          ? { availableRanks: this.normalizeStringList(dto.availableRanks) }
+          : {}),
+        ...(dto.availableRoles !== undefined
+          ? { availableRoles: this.normalizeStringList(dto.availableRoles) }
+          : {}),
       },
     });
     await this.cache.del('games');

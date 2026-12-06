@@ -6,19 +6,34 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from 'src/prisma/prisma.service';
+import { ConfigService } from '@nestjs/config';
 import { NotificationsService } from 'src/notifications/notifications.service';
 import { GroupsService } from 'src/groups/groups.service';
+import { ChatGateway } from 'src/chat/chat.gateway';
 import { CreateZoneInviteDto } from './dto/create-zone-invite.dto';
 import { HandleZoneInviteDto } from './dto/handle-zone-invite.dto';
 import { NotificationType, ZoneInviteStatus } from '@prisma/client';
 
 @Injectable()
 export class ZoneInvitesService {
+  private readonly storageBaseUrl: string;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly notifications: NotificationsService,
     private readonly groupsService: GroupsService,
-  ) {}
+    private readonly chatGateway: ChatGateway,
+    private readonly configService: ConfigService,
+  ) {
+    const supabaseUrl = this.configService.get<string>('SUPABASE_URL');
+    this.storageBaseUrl = `${supabaseUrl}/storage/v1/object/public/game-assets`;
+  }
+
+  private transformAssetUrl(path?: string | null): string | null {
+    if (!path) return null;
+    if (path.startsWith('http')) return path;
+    return `${this.storageBaseUrl}/${path}`;
+  }
 
   async inviteToZone(
     inviterId: string,
@@ -106,6 +121,10 @@ export class ZoneInvitesService {
       },
     });
 
+    this.chatGateway.emitFriendsChanged([inviterId, inviteeId], {
+      action: 'zone_invite_created',
+    });
+
     return invite;
   }
 
@@ -135,6 +154,9 @@ export class ZoneInvitesService {
       await this.prisma.zoneInvite.update({
         where: { id: inviteId },
         data: { status: ZoneInviteStatus.DECLINED },
+      });
+      this.chatGateway.emitFriendsChanged([invite.inviterId, userId], {
+        action: 'zone_invite_declined',
       });
       return { message: 'Đã từ chối lời mời' };
     }
@@ -172,6 +194,9 @@ export class ZoneInvitesService {
 
     // Trigger tạo group nếu zone đã đủ người (nhất quán với approve thủ công)
     await this.groupsService.syncGroupFromZone(invite.zoneId);
+    this.chatGateway.emitFriendsChanged([invite.inviterId, userId], {
+      action: 'zone_invite_accepted',
+    });
 
     return { message: 'Đã chấp nhận lời mời, bạn đã tham gia zone' };
   }
@@ -188,14 +213,33 @@ export class ZoneInvitesService {
             id: true,
             title: true,
             status: true,
-            game: { select: { id: true, name: true, iconUrl: true } },
+            game: {
+              select: {
+                id: true,
+                name: true,
+                iconUrl: true,
+                bannerUrl: true,
+              },
+            },
           },
         },
         inviter: { select: { id: true, username: true, avatarUrl: true } },
       },
       orderBy: { createdAt: 'desc' },
     });
-    return invites;
+    return invites.map((inv) => ({
+      ...inv,
+      zone: {
+        ...inv.zone,
+        game: inv.zone.game
+          ? {
+              ...inv.zone.game,
+              iconUrl: this.transformAssetUrl(inv.zone.game.iconUrl),
+              bannerUrl: this.transformAssetUrl(inv.zone.game.bannerUrl),
+            }
+          : inv.zone.game,
+      },
+    }));
   }
 
   async cancelInvite(inviterId: string, zoneId: string, inviteId: string) {
@@ -210,6 +254,9 @@ export class ZoneInvitesService {
     }
 
     await this.prisma.zoneInvite.delete({ where: { id: inviteId } });
+    this.chatGateway.emitFriendsChanged([inviterId, invite.inviteeId], {
+      action: 'zone_invite_canceled',
+    });
     return { message: 'Đã hủy lời mời' };
   }
 }

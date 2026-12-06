@@ -8,6 +8,7 @@ import { CreateReportDto } from './dto/create-report.dto.js';
 import { UpdateReportDto } from './dto/update-report.dto.js';
 import { ReportQueryDto } from './dto/report-query.dto.js';
 import {
+  Prisma,
   ReportStatus,
   ReportTargetType,
   NotificationType,
@@ -96,7 +97,12 @@ export class ReportsService {
 
     const processedItems = await Promise.all(
       items.map(async (item) => {
-        let targetUser: any = null;
+        let targetUser: {
+          id: string;
+          username: string;
+          avatarUrl: string | null;
+          warnCount: number;
+        } | null = null;
         if (item.targetType === ReportTargetType.USER) {
           targetUser = await this.prisma.user.findUnique({
             where: { id: item.targetId },
@@ -178,7 +184,12 @@ export class ReportsService {
       throw new NotFoundException('Report không tồn tại');
     }
 
-    let targetUser: any = null;
+    let targetUser: {
+      id: string;
+      username: string;
+      avatarUrl: string | null;
+      warnCount: number;
+    } | null = null;
     if (report.targetType === ReportTargetType.USER) {
       targetUser = await this.prisma.user.findUnique({
         where: { id: report.targetId },
@@ -314,7 +325,7 @@ export class ReportsService {
       else if (newWarnCount === 4) tempBanDays = 30;
       else if (newWarnCount >= 5) isPermanent = true;
 
-      const updateData: any = { warnCount: newWarnCount };
+      const updateData: Prisma.UserUpdateInput = { warnCount: newWarnCount };
 
       if (isPermanent) {
         updateData.status = 'BANNED';

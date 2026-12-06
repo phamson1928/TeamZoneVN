@@ -27,6 +27,8 @@ interface Game {
   isActive: boolean;
   createdAt: string;
   platforms?: string[];
+  availableRanks?: string[];
+  availableRoles?: string[];
 }
 
 export default function GameManagement() {
@@ -48,7 +50,11 @@ export default function GameManagement() {
     bannerUrl: '',
     isActive: 'true',
     platforms: ['PC'] as string[],
+    availableRanks: [] as string[],
+    availableRoles: [] as string[],
   });
+  const [rankInput, setRankInput] = useState('');
+  const [roleInput, setRoleInput] = useState('');
 
   // Custom upload handler
   const [uploadingField, setUploadingField] = useState<'icon' | 'banner' | null>(null);
@@ -60,12 +66,55 @@ export default function GameManagement() {
       bannerUrl: game.bannerUrl || '',
       isActive: game.isActive !== false ? 'true' : 'false',
       platforms: game.platforms?.length ? game.platforms : ['PC'],
+      availableRanks: game.availableRanks ?? [],
+      availableRoles: game.availableRoles ?? [],
     });
+    setRankInput('');
+    setRoleInput('');
   };
 
   const handleCreateClick = () => {
     setEditModal({ open: true, game: null });
-    setFormData({ iconUrl: '', bannerUrl: '', isActive: 'true', platforms: ['PC'] });
+    setFormData({
+      iconUrl: '',
+      bannerUrl: '',
+      isActive: 'true',
+      platforms: ['PC'],
+      availableRanks: [],
+      availableRoles: [],
+    });
+    setRankInput('');
+    setRoleInput('');
+  };
+
+  const addChip = (field: 'availableRanks' | 'availableRoles', raw: string) => {
+    const items = raw
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (items.length === 0) return;
+
+    setFormData((prev) => {
+      const existing = new Set(prev[field]);
+      const next = [...prev[field]];
+      for (const item of items) {
+        if (!existing.has(item)) {
+          existing.add(item);
+          next.push(item);
+        }
+      }
+      return { ...prev, [field]: next };
+    });
+
+    if (field === 'availableRanks') setRankInput('');
+    else setRoleInput('');
+  };
+
+  const removeChip = (field: 'availableRanks' | 'availableRoles', value: string) => {
+    setFormData((prev) => ({
+      ...prev,
+      [field]: prev[field].filter((item) => item !== value),
+    }));
   };
 
   const { data: gamesData, isLoading } = useQuery<Game[]>({
@@ -137,12 +186,26 @@ export default function GameManagement() {
         data.platforms = formData.platforms;
       }
 
+      const prevRanks = (editModal.game.availableRanks || []).join('|');
+      const nextRanks = formData.availableRanks.join('|');
+      if (nextRanks !== prevRanks) {
+        data.availableRanks = formData.availableRanks;
+      }
+
+      const prevRoles = (editModal.game.availableRoles || []).join('|');
+      const nextRoles = formData.availableRoles.join('|');
+      if (nextRoles !== prevRoles) {
+        data.availableRoles = formData.availableRoles;
+      }
+
       updateMutation.mutate({ id: editModal.game.id, data });
     } else {
       const data: Partial<Game> = {
         name,
         platforms: formData.platforms.length > 0 ? formData.platforms : ['PC'],
         isActive: formData.isActive === 'true',
+        availableRanks: formData.availableRanks,
+        availableRoles: formData.availableRoles,
       };
       if (formData.iconUrl.trim()) data.iconUrl = formData.iconUrl.trim();
       if (formData.bannerUrl.trim()) data.bannerUrl = formData.bannerUrl.trim();
@@ -213,6 +276,9 @@ export default function GameManagement() {
                         </div>
                         <div>
                           <p className="font-bold text-gray-900">{game.name}</p>
+                          <p className="text-xs font-medium text-gray-400 mt-0.5">
+                            {game.availableRanks?.length || 0} Rank · {game.availableRoles?.length || 0} Role
+                          </p>
                         </div>
                       </div>
                     </td>
@@ -303,14 +369,15 @@ export default function GameManagement() {
                          try {
                            const fData = new FormData();
                            fData.append('file', file);
-                           const res: any = await apiClient.post('/files/upload/game-icon', fData, { headers: { 'Content-Type': 'multipart/form-data' }});
+                           const res = (await apiClient.post('/files/upload/game-icon', fData, { headers: { 'Content-Type': 'multipart/form-data' }})) as { url?: string; data?: { url?: string } };
                            const uploadedUrl = res?.url || res?.data?.url || '';
                            if (uploadedUrl) {
                              setFormData(p => ({ ...p, iconUrl: uploadedUrl }));
                              toast.success('Đã tải icon lên');
                            }
-                         } catch (err: any) {
-                           if (!err?.response) {
+                         } catch (err: unknown) {
+                           const hasResponse = typeof err === 'object' && err !== null && 'response' in err;
+                           if (!hasResponse) {
                              toast.error('Lỗi khi tải ảnh lên');
                            }
                          } finally {
@@ -370,14 +437,15 @@ export default function GameManagement() {
                          try {
                            const fData = new FormData();
                            fData.append('file', file);
-                           const res: any = await apiClient.post('/files/upload/game-banner', fData, { headers: { 'Content-Type': 'multipart/form-data' }});
+                           const res = (await apiClient.post('/files/upload/game-banner', fData, { headers: { 'Content-Type': 'multipart/form-data' }})) as { url?: string; data?: { url?: string } };
                            const uploadedUrl = res?.url || res?.data?.url || '';
                            if (uploadedUrl) {
                              setFormData(p => ({ ...p, bannerUrl: uploadedUrl }));
                              toast.success('Đã tải banner lên');
                            }
-                         } catch (err: any) {
-                           if (!err?.response) {
+                         } catch (err: unknown) {
+                           const hasResponse = typeof err === 'object' && err !== null && 'response' in err;
+                           if (!hasResponse) {
                              toast.error('Lỗi khi tải ảnh lên');
                            }
                          } finally {
@@ -429,6 +497,94 @@ export default function GameManagement() {
                    );
                  })}
                </div>
+             </div>
+             <div className="space-y-1.5 pt-2">
+               <label className="block mb-1 text-xs font-black uppercase text-gray-500 tracking-wider">Danh sách Rank (cách nhau dấu phẩy hoặc nhấn Enter)</label>
+               <div className="flex gap-2">
+                 <input
+                   type="text"
+                   value={rankInput}
+                   onChange={(e) => setRankInput(e.target.value)}
+                   onKeyDown={(e) => {
+                     if (e.key === 'Enter') {
+                       e.preventDefault();
+                       addChip('availableRanks', rankInput);
+                     }
+                   }}
+                   placeholder="Ví dụ: Đồng, Bạc, Vàng, Bạch Kim, Kim Cương"
+                   className="flex-1 px-3.5 py-2.5 bg-gray-50 border border-gray-200/70 rounded-xl text-xs font-semibold text-gray-800 outline-none focus:bg-white focus:border-indigo-500/40"
+                 />
+                 <button
+                   type="button"
+                   onClick={() => addChip('availableRanks', rankInput)}
+                   className="px-3.5 py-2 rounded-xl bg-indigo-50 text-indigo-600 hover:bg-indigo-100 text-xs font-bold transition-colors"
+                 >
+                   Thêm
+                 </button>
+               </div>
+               {formData.availableRanks.length > 0 && (
+                 <div className="flex flex-wrap gap-1.5 pt-1.5">
+                   {formData.availableRanks.map((rank) => (
+                     <span
+                       key={rank}
+                       className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-bold"
+                     >
+                       {rank}
+                       <button
+                         type="button"
+                         onClick={() => removeChip('availableRanks', rank)}
+                         className="hover:text-rose-600"
+                       >
+                         <X className="w-3 h-3" />
+                       </button>
+                     </span>
+                   ))}
+                 </div>
+               )}
+             </div>
+             <div className="space-y-1.5 pt-2">
+               <label className="block mb-1 text-xs font-black uppercase text-gray-500 tracking-wider">Danh sách Vị trí / Role (cách nhau dấu phẩy hoặc nhấn Enter)</label>
+               <div className="flex gap-2">
+                 <input
+                   type="text"
+                   value={roleInput}
+                   onChange={(e) => setRoleInput(e.target.value)}
+                   onKeyDown={(e) => {
+                     if (e.key === 'Enter') {
+                       e.preventDefault();
+                       addChip('availableRoles', roleInput);
+                     }
+                   }}
+                   placeholder="Ví dụ: Top, Rừng, Mid, AD, Support"
+                   className="flex-1 px-3.5 py-2.5 bg-gray-50 border border-gray-200/70 rounded-xl text-xs font-semibold text-gray-800 outline-none focus:bg-white focus:border-indigo-500/40"
+                 />
+                 <button
+                   type="button"
+                   onClick={() => addChip('availableRoles', roleInput)}
+                   className="px-3.5 py-2 rounded-xl bg-indigo-50 text-indigo-600 hover:bg-indigo-100 text-xs font-bold transition-colors"
+                 >
+                   Thêm
+                 </button>
+               </div>
+               {formData.availableRoles.length > 0 && (
+                 <div className="flex flex-wrap gap-1.5 pt-1.5">
+                   {formData.availableRoles.map((role) => (
+                     <span
+                       key={role}
+                       className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 text-xs font-bold"
+                     >
+                       {role}
+                       <button
+                         type="button"
+                         onClick={() => removeChip('availableRoles', role)}
+                         className="hover:text-rose-600"
+                       >
+                         <X className="w-3 h-3" />
+                       </button>
+                     </span>
+                   ))}
+                 </div>
+               )}
              </div>
              <div className="space-y-1.5 pt-2">
                <label className="block mb-2 text-xs font-black uppercase text-gray-500 tracking-wider">Trạng thái (Ẩn/Hiện)</label>

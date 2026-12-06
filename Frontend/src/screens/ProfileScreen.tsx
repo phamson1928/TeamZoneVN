@@ -6,6 +6,8 @@ import {
   ScrollView,
   TouchableOpacity,
   ActivityIndicator,
+  Modal,
+  Pressable,
 } from 'react-native';
 import { Image } from 'expo-image';
 import { useNavigation } from '@react-navigation/native';
@@ -20,6 +22,9 @@ import {
   Zap,
   Users,
   MessageCircle,
+  Edit3,
+  Image as ImageIcon,
+  X,
 } from 'lucide-react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 
@@ -43,6 +48,7 @@ export const ProfileScreen = () => {
     variant: ThemedDialogVariant;
   } | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
 
   const { data: gameProfiles, isLoading } = useQuery({
     queryKey: ['user-game-profiles'],
@@ -97,6 +103,33 @@ export const ProfileScreen = () => {
 
   return (
     <Container>
+      <Modal
+        visible={previewImageUrl !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPreviewImageUrl(null)}
+        statusBarTranslucent
+      >
+        <Pressable
+          style={styles.proofModalOverlay}
+          onPress={() => setPreviewImageUrl(null)}
+        >
+          <TouchableOpacity
+            style={styles.proofModalClose}
+            onPress={() => setPreviewImageUrl(null)}
+          >
+            <X size={24} color="#FFF" />
+          </TouchableOpacity>
+          {previewImageUrl && (
+            <Image
+              source={{ uri: previewImageUrl }}
+              style={styles.proofModalImage}
+              contentFit="contain"
+            />
+          )}
+        </Pressable>
+      </Modal>
+
       <ThemedDialog
         visible={notice !== null}
         title={notice?.title ?? ''}
@@ -281,8 +314,36 @@ export const ProfileScreen = () => {
                   <Text style={styles.gameProfileName}>
                     {profile.game.name}
                   </Text>
-                  <Text style={styles.gameProfileSub}>Đã thêm vào hồ sơ</Text>
+                  <Text style={styles.gameProfileSub} numberOfLines={1}>
+                    {[profile.ingameName, profile.rank].filter(Boolean).join(' · ') || 'Chưa cập nhật Rank'}
+                  </Text>
+                  {((profile.roles && profile.roles.length > 0) || profile.proofImageUrl) && (
+                    <View style={styles.gameMetaRow}>
+                      {profile.roles?.slice(0, 3).map((r) => (
+                        <View key={r} style={styles.roleTag}>
+                          <Text style={styles.roleTagText}>{r}</Text>
+                        </View>
+                      ))}
+                      {profile.proofImageUrl && (
+                        <TouchableOpacity
+                          style={styles.proofTagBtn}
+                          onPress={() => setPreviewImageUrl(profile.proofImageUrl!)}
+                        >
+                          <ImageIcon size={11} color="#34D399" />
+                          <Text style={styles.proofTagText}>Ảnh Rank</Text>
+                        </TouchableOpacity>
+                      )}
+                    </View>
+                  )}
                 </View>
+                <TouchableOpacity
+                  onPress={() =>
+                    (navigation as any).navigate('AddGameProfile', { profile })
+                  }
+                  style={styles.deleteButton}
+                >
+                  <Edit3 size={16} color={theme.colors.primary} />
+                </TouchableOpacity>
                 <TouchableOpacity
                   onPress={() => handleDelete(profile.id)}
                   style={styles.deleteButton}
@@ -640,8 +701,59 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   deleteButton: {
-    padding: 14,
+    padding: 10,
     margin: 2,
+  },
+  gameMetaRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 2,
+  },
+  roleTag: {
+    backgroundColor: 'rgba(37, 99, 255, 0.14)',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  roleTagText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#93C5FD',
+  },
+  proofTagBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: 'rgba(16, 185, 129, 0.14)',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  proofTagText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#34D399',
+  },
+  proofModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.92)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 16,
+  },
+  proofModalClose: {
+    position: 'absolute',
+    top: 48,
+    right: 20,
+    zIndex: 10,
+    padding: 8,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    borderRadius: 20,
+  },
+  proofModalImage: {
+    width: '100%',
+    height: '78%',
   },
 
   // Empty

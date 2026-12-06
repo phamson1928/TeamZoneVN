@@ -24,9 +24,8 @@ export class DatabaseKeepaliveService {
     this.logger.log('[Keepalive] Pinging Supabase database...');
 
     try {
-      const result = await this.prisma.$queryRawUnsafe<[{ '?column?': number }]>(
-        'SELECT 1',
-      );
+      const result =
+        await this.prisma.$queryRawUnsafe<[{ '?column?': number }]>('SELECT 1');
       this.logger.log(
         `[Keepalive] Ping successful — result: ${result[0]['?column?']}`,
       );

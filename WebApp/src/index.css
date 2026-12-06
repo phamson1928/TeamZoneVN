@@ -1,0 +1,137 @@
+@import url('https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Russo+One&display=swap');
+@import 'tailwindcss';
+
+:root,
+:root[data-theme='discord'] {
+  --tz-app-bg: #1e1f22;
+  --tz-main-bg: #313338;
+  --tz-topbar-bg: #2b2d31;
+  --tz-sidebar-bg: #2b2d31;
+  --tz-card-bg: #232428;
+  --tz-elevated-bg: #35373c;
+  --tz-hover-bg: #383a40;
+  --tz-active-bg: #404249;
+  --tz-input-bg: #1a1b1e;
+  --tz-userpanel-bg: #1e1f22;
+  --tz-border: #43464e;
+  --tz-border-strong: #535761;
+  --tz-accent: #5865f2;
+  --tz-accent-hover: #4752c4;
+  --tz-accent-secondary: #5865f2;
+  --tz-accent-soft: rgba(88, 101, 242, 0.22);
+  --tz-success: #248046;
+  --tz-success-hover: #1a6334;
+  --tz-muted-text: #b5bac1;
+  --tz-subtle-text: #949ba4;
+}
+
+:root[data-theme='midnight'] {
+  --tz-app-bg: #070b14;
+  --tz-main-bg: #0d1220;
+  --tz-topbar-bg: #121829;
+  --tz-sidebar-bg: #121829;
+  --tz-card-bg: #182034;
+  --tz-elevated-bg: #222c46;
+  --tz-hover-bg: #1f2942;
+  --tz-active-bg: #2a3656;
+  --tz-input-bg: #0c111e;
+  --tz-userpanel-bg: #0f1524;
+  --tz-border: #283552;
+  --tz-border-strong: #394a70;
+  --tz-accent: #2563ff;
+  --tz-accent-hover: #3b82f6;
+  --tz-accent-secondary: #7c3aed;
+  --tz-accent-soft: rgba(37, 99, 255, 0.18);
+  --tz-success: #059669;
+  --tz-success-hover: #10b981;
+  --tz-muted-text: #cbd5e1;
+  --tz-subtle-text: #94a3b8;
+}
+
+@theme inline {
+  --color-primary: var(--tz-accent);
+  --color-secondary: var(--tz-accent-secondary);
+  --color-cta: #f59e0b;
+  --color-surface: var(--tz-card-bg);
+  --color-background: var(--tz-app-bg);
+
+  --color-tz-app: var(--tz-app-bg);
+  --color-tz-main: var(--tz-main-bg);
+  --color-tz-topbar: var(--tz-topbar-bg);
+  --color-tz-sidebar: var(--tz-sidebar-bg);
+  --color-tz-card: var(--tz-card-bg);
+  --color-tz-elevated: var(--tz-elevated-bg);
+  --color-tz-hover: var(--tz-hover-bg);
+  --color-tz-active: var(--tz-active-bg);
+  --color-tz-input: var(--tz-input-bg);
+  --color-tz-userpanel: var(--tz-userpanel-bg);
+  --color-tz-border: var(--tz-border);
+  --color-tz-border-strong: var(--tz-border-strong);
+  --color-tz-accent: var(--tz-accent);
+  --color-tz-accent-hover: var(--tz-accent-hover);
+  --color-tz-accent-secondary: var(--tz-accent-secondary);
+  --color-tz-accent-soft: var(--tz-accent-soft);
+  --color-tz-success: var(--tz-success);
+  --color-tz-success-hover: var(--tz-success-hover);
+
+  --font-heading: 'Russo One', sans-serif;
+  --font-display: 'Chakra Petch', sans-serif;
+  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+body {
+  background-color: var(--tz-app-bg);
+  color: #f8fafc;
+  font-family: var(--font-sans);
+  overflow-x: hidden;
+  transition: background-color 150ms ease;
+}
+
+/* Harmonize secondary/muted labels cleanly with each palette */
+[data-theme='discord'] .text-slate-400 {
+  color: var(--tz-muted-text);
+}
+
+[data-theme='discord'] .text-slate-500 {
+  color: var(--tz-subtle-text);
+}
+
+[data-theme='midnight'] .text-slate-400 {
+  color: var(--tz-muted-text);
+}
+
+[data-theme='midnight'] .text-slate-500 {
+  color: var(--tz-subtle-text);
+}
+
+.scrollbar-none {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+
+/* Smooth custom scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.25);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.42);
+}

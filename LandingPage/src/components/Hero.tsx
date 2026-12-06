@@ -1,6 +1,7 @@
 import { motion } from 'framer-motion';
-import { Gamepad2, Users, MessageSquare, Download, Star, ShieldCheck } from 'lucide-react';
+import { Gamepad2, Users, MessageSquare, Download, Star, ShieldCheck, Globe } from 'lucide-react';
 import mainUI from '../assets/giaodienchinh.png';
+import { WEB_APP_URL } from '../config/links';
 
 const Hero = () => {
   return (
@@ -50,17 +51,26 @@ const Hero = () => {
               </p>
 
               {/* Action Buttons */}
-              <div className="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-4">
+              <div className="flex flex-col sm:flex-row flex-wrap items-center justify-center lg:justify-start gap-3.5">
+                <a
+                  href={WEB_APP_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="w-full sm:w-auto flex items-center justify-center gap-2 px-7 py-4 bg-gradient-to-r from-primary via-blue-600 to-secondary text-white rounded-xl font-heading text-sm hover:scale-[1.03] transition-all shadow-lg shadow-primary/20 border border-primary/20"
+                >
+                  <Globe className="w-5 h-5" />
+                  Mở Web App
+                </a>
                 <a
                   href="#cta"
-                  className="w-full sm:w-auto flex items-center justify-center gap-2 px-8 py-4 bg-gradient-to-r from-primary via-blue-600 to-secondary text-white rounded-xl font-heading text-sm hover:scale-[1.03] transition-all shadow-lg shadow-primary/20 border border-primary/20"
+                  className="w-full sm:w-auto flex items-center justify-center gap-2 px-7 py-4 bg-slate-900/80 hover:bg-slate-900 text-white rounded-xl font-heading text-sm transition-all border border-slate-700/80 backdrop-blur-sm"
                 >
-                  <Download className="w-5 h-5" />
+                  <Download className="w-5 h-5 text-primary" />
                   Tải Ứng Dụng
                 </a>
                 <a
                   href="#showcase"
-                  className="w-full sm:w-auto flex items-center justify-center gap-2 px-8 py-4 bg-slate-900/60 hover:bg-slate-900 text-slate-300 hover:text-white rounded-xl font-heading text-sm transition-all border border-slate-800/80 backdrop-blur-sm"
+                  className="w-full sm:w-auto flex items-center justify-center gap-2 px-6 py-4 bg-slate-900/50 hover:bg-slate-900 text-slate-300 hover:text-white rounded-xl font-heading text-sm transition-all border border-slate-800/80 backdrop-blur-sm"
                 >
                   <Gamepad2 className="w-5 h-5 text-secondary" />
                   Xem Giao Diện

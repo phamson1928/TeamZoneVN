@@ -52,6 +52,9 @@ export const CreateZoneScreen = () => {
   const [contactInfo, setContactInfo] = useState('');
   const [requiredPlayers, setRequiredPlayers] = useState(2);
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
+  const [targetRank, setTargetRank] = useState('');
+  const [neededRoles, setNeededRoles] = useState<string[]>([]);
+  const [customRoleInput, setCustomRoleInput] = useState('');
 
   // State quản lý custom alert modal
   const [alertConfig, setAlertConfig] = useState<{
@@ -89,7 +92,7 @@ export const CreateZoneScreen = () => {
   };
 
   const incrementPlayers = () => {
-    if (requiredPlayers < 10) setRequiredPlayers(requiredPlayers + 1);
+    if (requiredPlayers < 19) setRequiredPlayers(requiredPlayers + 1);
   };
 
   const decrementPlayers = () => {
@@ -124,11 +127,35 @@ export const CreateZoneScreen = () => {
       setDescription(existingZone.description || '');
       setContactInfo(existingZone.contactInfo || '');
       setRequiredPlayers(existingZone.requiredPlayers || 2);
+      setTargetRank(existingZone.targetRank || '');
+      setNeededRoles(existingZone.neededRoles || []);
       setSelectedTagIds(
         existingZone.tags?.map((t: any) => t.tagId || t.id) || [],
       );
     }
   }, [isEditMode, existingZone]);
+
+  const selectedGame = games?.find(g => g.id === selectedGameId) ?? null;
+  const availableRanks = selectedGame?.availableRanks ?? [];
+  const availableRoles = selectedGame?.availableRoles ?? [];
+
+  const toggleNeededRole = (role: string) => {
+    setNeededRoles(prev =>
+      prev.includes(role) ? prev.filter(r => r !== role) : [...prev, role],
+    );
+  };
+
+  const addCustomNeededRole = () => {
+    const cleaned = customRoleInput.trim();
+    if (!cleaned) return;
+    const exists = neededRoles.some(
+      r => r.toLowerCase() === cleaned.toLowerCase(),
+    );
+    if (!exists) {
+      setNeededRoles(prev => [...prev, cleaned]);
+    }
+    setCustomRoleInput('');
+  };
 
   const { data: tags, isLoading: tagsLoading } = useQuery({
     queryKey: ['tags'],
@@ -146,12 +173,15 @@ export const CreateZoneScreen = () => {
       requiredPlayers: number;
       tagIds: string[];
       contactInfo?: string;
+      targetRank?: string;
+      neededRoles?: string[];
     }) => {
       const response = await apiClient.post('/zones', data);
       return response.data;
     },
     onSuccess: data => {
       queryClient.invalidateQueries({ queryKey: ['zones'] });
+      queryClient.invalidateQueries({ queryKey: ['my-zones'] });
       queryClient.invalidateQueries({ queryKey: ['myZones'] });
       showAlert('Thành công', 'Đã tạo phòng thành công!', 'success', () => {
         const newZoneId = data.data?.id || data.id;
@@ -176,12 +206,15 @@ export const CreateZoneScreen = () => {
       requiredPlayers: number;
       tagIds: string[];
       contactInfo?: string;
+      targetRank?: string;
+      neededRoles?: string[];
     }) => {
       const response = await apiClient.patch(`/zones/${editZoneId}`, data);
       return response.data;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['zones'] });
+      queryClient.invalidateQueries({ queryKey: ['my-zones'] });
       queryClient.invalidateQueries({ queryKey: ['myZones'] });
       showAlert('Thành công', 'Đã cập nhật phòng!', 'success', () => {
         (navigation as any).navigate('MainTabs');
@@ -208,8 +241,8 @@ export const CreateZoneScreen = () => {
     }
 
     const players = requiredPlayers;
-    if (players < 1 || players > 10) {
-      showAlert('Lỗi', 'Số người cần từ 1-10', 'error');
+    if (players < 1 || players > 19) {
+      showAlert('Lỗi', 'Số người cần từ 1-19', 'error');
       return;
     }
 
@@ -220,6 +253,8 @@ export const CreateZoneScreen = () => {
       requiredPlayers: players,
       tagIds: selectedTagIds,
       contactInfo: contactInfo.trim() || undefined,
+      targetRank: targetRank.trim() || undefined,
+      neededRoles,
     };
 
     if (isEditMode) {
@@ -285,7 +320,11 @@ export const CreateZoneScreen = () => {
                   styles.gameCard,
                   selectedGameId === game.id && styles.gameCardSelected,
                 ]}
-                onPress={() => setSelectedGameId(game.id)}
+                onPress={() => {
+                  setSelectedGameId(game.id);
+                  setTargetRank('');
+                  setNeededRoles([]);
+                }}
                 activeOpacity={0.75}
               >
                 <View style={styles.gameImageWrap}>
@@ -315,7 +354,7 @@ export const CreateZoneScreen = () => {
         <View style={styles.inputWrap}>
           <TextInput
             style={styles.input}
-            placeholder="VD: Tìm đồng đội có mic, chơi tối"
+            placeholder="VD: Tìm đồng đội leo rank buổi tối"
             placeholderTextColor="#475569"
             value={title}
             onChangeText={setTitle}
@@ -359,6 +398,106 @@ export const CreateZoneScreen = () => {
           Nếu bỏ trống, hệ thống sẽ sử dụng thông tin liên lạc mặc định trong hồ
           sơ của bạn.
         </Text>
+
+        {/* ── Rank & Role requirements ── */}
+        <SectionLabel title="Rank mục tiêu" sub="tùy chọn" />
+        <View style={styles.inputWrap}>
+          <TextInput
+            style={styles.input}
+            placeholder="VD: Kim Cương, Tinh Anh (trống = tự do)"
+            placeholderTextColor="#475569"
+            value={targetRank}
+            onChangeText={setTargetRank}
+            maxLength={60}
+          />
+          <Text style={styles.charCount}>{targetRank.length}/60</Text>
+        </View>
+        {availableRanks.length > 0 && (
+          <View style={[styles.tagsWrap, styles.subChipsWrap]}>
+            {availableRanks.map(r => {
+              const selected = targetRank.trim() === r;
+              return (
+                <TouchableOpacity
+                  key={r}
+                  style={[styles.tagChip, selected && styles.tagChipSelected]}
+                  onPress={() => setTargetRank(selected ? '' : r)}
+                  activeOpacity={0.75}
+                >
+                  {selected && <Check color="#2563FF" size={12} strokeWidth={3} />}
+                  <Text style={[styles.tagText, selected && styles.tagTextSelected]}>
+                    {r}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        )}
+
+        <SectionLabel title="Vị trí (Role) đang cần" sub="tùy chọn" />
+        <View style={styles.customRoleRow}>
+          <TextInput
+            style={[styles.input, styles.customRoleInput]}
+            placeholder="Nhập Role cần tuyển (VD: Rừng, SP, Duelist)"
+            placeholderTextColor="#475569"
+            value={customRoleInput}
+            onChangeText={setCustomRoleInput}
+            onSubmitEditing={addCustomNeededRole}
+            returnKeyType="done"
+            maxLength={40}
+          />
+          <TouchableOpacity
+            style={[
+              styles.addRoleBtn,
+              !customRoleInput.trim() && styles.addRoleBtnDisabled,
+            ]}
+            onPress={addCustomNeededRole}
+            disabled={!customRoleInput.trim()}
+            activeOpacity={0.8}
+          >
+            <Plus color="#FFFFFF" size={16} strokeWidth={2.5} />
+          </TouchableOpacity>
+        </View>
+
+        {neededRoles.filter(r => !availableRoles.includes(r)).length > 0 && (
+          <View style={[styles.tagsWrap, styles.subChipsWrap]}>
+            {neededRoles
+              .filter(r => !availableRoles.includes(r))
+              .map(role => (
+                <TouchableOpacity
+                  key={role}
+                  style={[styles.tagChip, styles.tagChipSelected]}
+                  onPress={() => toggleNeededRole(role)}
+                  activeOpacity={0.75}
+                >
+                  <Check color="#2563FF" size={12} strokeWidth={3} />
+                  <Text style={[styles.tagText, styles.tagTextSelected]}>
+                    {role} ×
+                  </Text>
+                </TouchableOpacity>
+              ))}
+          </View>
+        )}
+
+        {availableRoles.length > 0 && (
+          <View style={styles.tagsWrap}>
+            {availableRoles.map(role => {
+              const selected = neededRoles.includes(role);
+              return (
+                <TouchableOpacity
+                  key={role}
+                  style={[styles.tagChip, selected && styles.tagChipSelected]}
+                  onPress={() => toggleNeededRole(role)}
+                  activeOpacity={0.75}
+                >
+                  {selected && <Check color="#2563FF" size={12} strokeWidth={3} />}
+                  <Text style={[styles.tagText, selected && styles.tagTextSelected]}>
+                    {role}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        )}
 
         {/* ── Tags ── */}
         <SectionLabel
@@ -418,18 +557,18 @@ export const CreateZoneScreen = () => {
             <Text style={styles.playerValue}>{requiredPlayers}</Text>
             <Text style={styles.playerUnit}>người chơi</Text>
           </View>
-          <TouchableOpacity
+            <TouchableOpacity
             style={[
               styles.playerBtn,
-              requiredPlayers >= 10 && styles.playerBtnDisabled,
+              requiredPlayers >= 19 && styles.playerBtnDisabled,
             ]}
             onPress={incrementPlayers}
-            disabled={requiredPlayers >= 10}
+            disabled={requiredPlayers >= 19}
             activeOpacity={0.7}
           >
             <Plus
               size={20}
-              color={requiredPlayers >= 10 ? '#334155' : '#2563FF'}
+              color={requiredPlayers >= 19 ? '#334155' : '#2563FF'}
               strokeWidth={2.5}
             />
           </TouchableOpacity>
@@ -715,6 +854,30 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: 8,
     marginBottom: 24,
+  },
+  subChipsWrap: {
+    marginTop: -12,
+  },
+  customRoleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 20,
+  },
+  customRoleInput: {
+    flex: 1,
+    paddingRight: 14,
+  },
+  addRoleBtn: {
+    width: 46,
+    height: 46,
+    borderRadius: 12,
+    backgroundColor: '#2563FF',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  addRoleBtnDisabled: {
+    opacity: 0.45,
   },
   tagChip: {
     flexDirection: 'row',

@@ -6,10 +6,16 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { FriendStatus, NotificationType } from '@prisma/client';
+import { NotificationsService } from '../notifications/notifications.service';
+import { ChatGateway } from '../chat/chat.gateway';
 
 @Injectable()
 export class FriendsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notificationsService: NotificationsService,
+    private readonly chatGateway: ChatGateway,
+  ) {}
 
   /**
    * Gửi lời mời kết bạn
@@ -76,14 +82,14 @@ export class FriendsService {
       },
     });
 
-    // Thông báo cho người nhận (Optional - Phase 9)
-    await this.prisma.notification.create({
-      data: {
-        userId: receiverId,
-        type: NotificationType.FRIEND_REQUEST,
-        title: 'Lời mời kết bạn mới',
-        data: { senderId, friendshipId: friendship.id },
-      },
+    // Thông báo realtime cho người nhận
+    await this.notificationsService.create(receiverId, {
+      type: NotificationType.FRIEND_REQUEST,
+      title: 'Lời mời kết bạn mới',
+      data: { senderId, friendshipId: friendship.id },
+    });
+    this.chatGateway.emitFriendsChanged([senderId, receiverId], {
+      action: 'friend_request',
     });
 
     return friendship;
@@ -114,14 +120,14 @@ export class FriendsService {
       data: { status: FriendStatus.ACCEPTED },
     });
 
-    // Thông báo cho người gửi
-    await this.prisma.notification.create({
-      data: {
-        userId: friendship.senderId,
-        type: NotificationType.FRIEND_ACCEPTED,
-        title: 'Lời mời kết bạn đã được chấp nhận',
-        data: { receiverId: userId, friendshipId },
-      },
+    // Thông báo realtime cho người gửi
+    await this.notificationsService.create(friendship.senderId, {
+      type: NotificationType.FRIEND_ACCEPTED,
+      title: 'Lời mời kết bạn đã được chấp nhận',
+      data: { receiverId: userId, friendshipId },
+    });
+    this.chatGateway.emitFriendsChanged([friendship.senderId, userId], {
+      action: 'friend_accepted',
     });
 
     return updated;
@@ -211,8 +217,12 @@ export class FriendsService {
       throw new NotFoundException('Không tìm thấy mối quan hệ bạn bè');
     }
 
-    return this.prisma.friendship.delete({
+    const deleted = await this.prisma.friendship.delete({
       where: { id: friendship.id },
     });
+    this.chatGateway.emitFriendsChanged([userId, targetUserId], {
+      action: 'friend_removed',
+    });
+    return deleted;
   }
 }

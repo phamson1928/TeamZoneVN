@@ -1,6 +1,7 @@
 import { motion } from "framer-motion";
-import { Apple, PlayCircle, Download } from "lucide-react";
+import { Apple, PlayCircle, Download, Globe } from "lucide-react";
 import logo from "../assets/logo.png";
+import { WEB_APP_URL } from "../config/links";
 
 const CTA = () => {
   return (
@@ -48,7 +49,25 @@ const CTA = () => {
             chóng và trò chuyện thời gian thực ngay hôm nay.
           </p>
 
-          <div className="flex flex-col lg:flex-row justify-center items-center gap-6 max-w-4xl mx-auto">
+          <div className="flex flex-col lg:flex-row flex-wrap justify-center items-center gap-4 max-w-5xl mx-auto">
+            {/* Direct Web App Button */}
+            <a
+              href={WEB_APP_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="w-full lg:w-auto flex items-center justify-center gap-3.5 px-6 py-3.5 bg-gradient-to-r from-primary to-secondary text-white rounded-2xl transition-all font-body font-bold text-base group shadow-lg shadow-primary/25 border border-primary/30 hover:scale-[1.03] shrink-0"
+            >
+              <Globe className="w-8 h-8 group-hover:scale-110 transition-transform" />
+              <div className="text-left">
+                <div className="text-[10px] font-normal uppercase tracking-wider text-blue-100">
+                  Dùng ngay trên trình duyệt
+                </div>
+                <div className="leading-none text-lg font-heading">
+                  Mở Web App
+                </div>
+              </div>
+            </a>
+
             {/* App Store Button */}
             <button
               type="button"
@@ -70,11 +89,11 @@ const CTA = () => {
             <button
               type="button"
               disabled
-              className="w-full lg:w-auto flex items-center justify-center gap-3.5 px-6 py-3.5 bg-gradient-to-r from-primary to-secondary text-white rounded-2xl font-body font-bold text-base group shadow-lg shadow-primary/20 border border-primary/20 opacity-80 cursor-not-allowed shrink-0"
+              className="w-full lg:w-auto flex items-center justify-center gap-3.5 px-6 py-3.5 bg-slate-800 text-white rounded-2xl font-body font-bold text-base group shadow-lg border border-slate-700 opacity-80 cursor-not-allowed shrink-0"
             >
               <PlayCircle className="w-8 h-8 group-hover:scale-105 transition-transform" />
               <div className="text-left">
-                <div className="text-[10px] font-normal uppercase tracking-wider text-blue-200">
+                <div className="text-[10px] font-normal uppercase tracking-wider text-slate-400">
                   Coming soon
                 </div>
                 <div className="leading-none text-lg font-heading">

@@ -9,6 +9,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { GroupMemberRole } from '@prisma/client';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationType } from '@prisma/client';
+import { ChatGateway } from '../chat/chat.gateway';
 
 @Injectable()
 export class GroupsService {
@@ -18,6 +19,7 @@ export class GroupsService {
     private prisma: PrismaService,
     private notificationsService: NotificationsService,
     private configService: ConfigService,
+    private chatGateway: ChatGateway,
   ) {
     const supabaseUrl = this.configService.get<string>('SUPABASE_URL');
     this.storageBaseUrl = `${supabaseUrl}/storage/v1/object/public/game-assets`;
@@ -133,6 +135,12 @@ export class GroupsService {
         title: 'Group đã tạo',
         data: { groupId: group.id, zoneId },
       });
+      this.chatGateway.emitGroupChanged(memberIds, {
+        action: 'synced',
+        groupId: group.id,
+        zoneId,
+      });
+      this.chatGateway.emitZonesChanged({ action: 'updated', zoneId });
     }
 
     return group;
@@ -141,11 +149,13 @@ export class GroupsService {
   /**
    * Helper method to transform absolute URLs for images
    */
-  private transformGameUrls(game: any) {
+  private transformGameUrls<
+    T extends { iconUrl?: string | null; bannerUrl?: string | null },
+  >(game: T | null): T | null {
     if (!game) return game;
 
-    const transform = (path: string | null) => {
-      if (!path) return path;
+    const transform = (path: string | null | undefined) => {
+      if (!path) return path ?? null;
       if (path.startsWith('http')) return path;
       return `${this.storageBaseUrl}/${path}`;
     };
@@ -153,6 +163,7 @@ export class GroupsService {
     return {
       ...game,
       iconUrl: transform(game.iconUrl),
+      bannerUrl: transform(game.bannerUrl),
     };
   }
 
@@ -167,7 +178,9 @@ export class GroupsService {
       },
       include: {
         zone: { select: { id: true, title: true, status: true } },
-        game: { select: { id: true, name: true, iconUrl: true } },
+        game: {
+          select: { id: true, name: true, iconUrl: true, bannerUrl: true },
+        },
         leader: {
           select: { id: true, username: true, avatarUrl: true },
         },
@@ -197,7 +210,9 @@ export class GroupsService {
             status: true,
           },
         },
-        game: { select: { id: true, name: true, iconUrl: true } },
+        game: {
+          select: { id: true, name: true, iconUrl: true, bannerUrl: true },
+        },
         leader: {
           select: { id: true, username: true, avatarUrl: true },
         },
@@ -277,6 +292,17 @@ export class GroupsService {
       data: { groupId },
     });
 
+    const memberIds = group.members.map((m) => m.userId);
+    this.chatGateway.emitGroupChanged(memberIds, {
+      action: 'member_left',
+      groupId,
+      zoneId: group.zone.id,
+    });
+    this.chatGateway.emitZonesChanged({
+      action: 'updated',
+      zoneId: group.zone.id,
+    });
+
     return { message: 'Đã rời khỏi group' };
   }
 
@@ -287,6 +313,7 @@ export class GroupsService {
   async dissolveGroup(userId: string, groupId: string) {
     const group = await this.prisma.group.findUnique({
       where: { id: groupId },
+      include: { members: { select: { userId: true } } },
     });
 
     if (!group || !group.isActive) {
@@ -300,6 +327,15 @@ export class GroupsService {
     // Xóa Zone -> Chuỗi Cascade sẽ tự động xóa: Group, GroupMember và Message
     await this.prisma.zone.delete({
       where: { id: group.zoneId },
+    });
+
+    this.chatGateway.emitGroupChanged(
+      group.members.map((m) => m.userId),
+      { action: 'dissolved', groupId, zoneId: group.zoneId },
+    );
+    this.chatGateway.emitZonesChanged({
+      action: 'deleted',
+      zoneId: group.zoneId,
     });
 
     return { message: 'Nhóm và bài đăng đã được xóa hoàn toàn' };
@@ -385,6 +421,15 @@ export class GroupsService {
       data: { groupId },
     });
 
+    this.chatGateway.emitGroupChanged(
+      group.members.map((m) => m.userId),
+      { action: 'member_kicked', groupId, zoneId: group.zone.id },
+    );
+    this.chatGateway.emitZonesChanged({
+      action: 'updated',
+      zoneId: group.zone.id,
+    });
+
     return { message: 'Đã kick member khỏi group' };
   }
 
@@ -443,6 +488,11 @@ export class GroupsService {
         }),
       ]);
 
+      this.chatGateway.emitGroupChanged(
+        group.members.map((m) => m.userId),
+        { action: 'role_changed', groupId },
+      );
+
       return { message: `Đã chuyển quyền leader cho user` };
     }
 
@@ -451,6 +501,11 @@ export class GroupsService {
       where: { groupId_userId: { groupId, userId: targetUserId } },
       data: { role: newRole },
     });
+
+    this.chatGateway.emitGroupChanged(
+      group.members.map((m) => m.userId),
+      { action: 'role_changed', groupId },
+    );
 
     return { message: `Đã đổi role thành ${newRole}` };
   }
@@ -471,7 +526,9 @@ export class GroupsService {
         take: limit,
         include: {
           zone: { select: { id: true, title: true, status: true } },
-          game: { select: { id: true, name: true, iconUrl: true } },
+          game: {
+            select: { id: true, name: true, iconUrl: true, bannerUrl: true },
+          },
           leader: {
             select: { id: true, username: true, avatarUrl: true },
           },

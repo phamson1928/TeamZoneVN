@@ -15,7 +15,8 @@ import {
 } from 'react-native';
 import { Image } from 'expo-image';
 import { useRoute, useNavigation } from '@react-navigation/native';
-import { io, Socket } from 'socket.io-client';
+import { Socket } from 'socket.io-client';
+import { getSharedSocket } from '../utils/socket';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -26,15 +27,15 @@ import {
   Trash2,
   X,
   Heart,
+  ShieldCheck,
+  Check,
 } from 'lucide-react-native';
 import { format, isToday, isYesterday } from 'date-fns';
 import { theme } from '../theme';
-import { apiClient, BASE_URL } from '../api/client';
+import { apiClient } from '../api/client';
 import { useAuthStore } from '../store/useAuthStore';
-import { Message, UserPublicProfile } from '../types';
+import { Message, ReputationTag, UserPublicProfile } from '../types';
 import { FadeInView, ScaleInView } from '../components/AnimatedTransition';
-
-const SOCKET_URL = `${BASE_URL}/chat`;
 
 function formatMessageDate(dateStr: string) {
   const d = new Date(dateStr);
@@ -58,6 +59,14 @@ function getAvatarColor(username: string) {
   return colors[Math.abs(hash) % colors.length];
 }
 
+const REPUTATION_TAG_OPTIONS: { value: ReputationTag; label: string }[] = [
+  { value: 'ACCURATE_RANK', label: 'Đúng trình độ / Rank' },
+  { value: 'PUNCTUAL', label: 'Đúng giờ, không bùng kèo' },
+  { value: 'GOOD_COMMUNICATION', label: 'Giao tiếp tốt' },
+  { value: 'FRIENDLY', label: 'Thân thiện, không toxic' },
+  { value: 'CARRY', label: 'Gánh team' },
+];
+
 export const ChatRoomScreen = () => {
   const route = useRoute<any>();
   const navigation = useNavigation<any>();
@@ -76,6 +85,13 @@ export const ChatRoomScreen = () => {
     avatarUrl?: string | null;
   } | null>(null);
   const [showMemberList, setShowMemberList] = useState(false);
+  const [reviewTarget, setReviewTarget] = useState<{
+    userId: string;
+    username: string;
+  } | null>(null);
+  const [selectedReviewTags, setSelectedReviewTags] = useState<ReputationTag[]>([
+    'FRIENDLY',
+  ]);
   const [pendingLikeUserIds, setPendingLikeUserIds] = useState<Set<string>>(
     new Set(),
   );
@@ -133,6 +149,53 @@ export const ChatRoomScreen = () => {
 
   const memberCount =
     groupDetail?.members?.length ?? groupDetail?._count?.members ?? 0;
+
+  const { data: myGroupReviews } = useQuery({
+    queryKey: ['group-my-reviews', groupId],
+    queryFn: async () => {
+      const { data } = await apiClient.get(`/groups/${groupId}/reviews/me`);
+      const payload: any = data;
+      return (payload.data || payload) as { reviewedUserIds: string[] };
+    },
+    enabled: !!groupId && !!currentUser,
+  });
+
+  const reviewedUserIds = new Set(myGroupReviews?.reviewedUserIds ?? []);
+
+  const submitReviewMutation = useMutation({
+    mutationFn: async ({
+      targetUserId,
+      tags,
+    }: {
+      targetUserId: string;
+      tags: ReputationTag[];
+    }) => {
+      const { data } = await apiClient.post(`/groups/${groupId}/reviews`, {
+        targetUserId,
+        tags,
+      });
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['group-my-reviews', groupId] });
+      queryClient.invalidateQueries({ queryKey: ['leaderboard'] });
+      if (reviewTarget) {
+        queryClient.invalidateQueries({
+          queryKey: ['user-reputation', reviewTarget.userId],
+        });
+      }
+      setReviewTarget(null);
+    },
+  });
+
+  const toggleReviewTag = (tag: ReputationTag) => {
+    setSelectedReviewTags(prev => {
+      if (prev.includes(tag)) {
+        return prev.length > 1 ? prev.filter(t => t !== tag) : prev;
+      }
+      return [...prev, tag];
+    });
+  };
   const selectedProfileId = selectedChatUser?.id ?? '';
 
   const {
@@ -243,29 +306,39 @@ export const ChatRoomScreen = () => {
     },
   });
 
-  // Socket setup
+  // Socket setup (dùng chung kết nối realtime với toàn app)
   useEffect(() => {
-    const newSocket = io(SOCKET_URL, {
-      auth: { token: `Bearer ${accessToken}` },
-      transports: ['websocket'],
-    });
+    if (!accessToken) return;
+    const shared = getSharedSocket(accessToken);
+    setSocket(shared);
 
-    setSocket(newSocket);
+    const join = () => {
+      shared.emit('joinRoom', { groupId });
+    };
 
-    newSocket.on('connect', () => {
-      newSocket.emit('joinRoom', { groupId });
-    });
+    if (shared.connected) {
+      join();
+    }
 
-    newSocket.on('newMessage', (msg: Message) => {
-      // Chỉ append vào realtime list, không đụng vào cache
+    const onNewMessage = (msg: Message) => {
+      if (msg.groupId && msg.groupId !== groupId) return;
       setRealtimeMessages(prev => [...prev, msg]);
       setTimeout(
         () => flatListRef.current?.scrollToEnd({ animated: true }),
         80,
       );
-    });
+    };
 
-    newSocket.on('userTyping', ({ userId, username, isTyping }: any) => {
+    const onMessageDeleted = (payload: { id: string; groupId?: string }) => {
+      if (payload?.groupId && payload.groupId !== groupId) return;
+      if (!payload?.id) return;
+      queryClient.setQueryData<Message[]>(['messages', groupId], old =>
+        old ? old.filter(m => m.id !== payload.id) : [],
+      );
+      setRealtimeMessages(prev => prev.filter(m => m.id !== payload.id));
+    };
+
+    const onUserTyping = ({ userId, username, isTyping }: any) => {
       if (userId === currentUser?.id) return;
       setTypingUsers(prev => {
         const next = { ...prev };
@@ -276,13 +349,33 @@ export const ChatRoomScreen = () => {
         }
         return next;
       });
-    });
+    };
+
+    const onGroupChanged = (payload: { action?: string; groupId?: string }) => {
+      if (payload?.groupId !== groupId) return;
+      queryClient.invalidateQueries({ queryKey: ['group-detail', groupId] });
+      queryClient.invalidateQueries({ queryKey: ['my_groups'] });
+      if (payload?.action === 'dissolved') {
+        navigation.goBack();
+      }
+    };
+
+    shared.on('connect', join);
+    shared.on('newMessage', onNewMessage);
+    shared.on('messageDeleted', onMessageDeleted);
+    shared.on('userTyping', onUserTyping);
+    shared.on('group:changed', onGroupChanged);
 
     return () => {
-      newSocket.emit('leaveRoom', { groupId });
-      newSocket.disconnect();
+      shared.emit('typing', { groupId, isTyping: false });
+      shared.emit('leaveRoom', { groupId });
+      shared.off('connect', join);
+      shared.off('newMessage', onNewMessage);
+      shared.off('messageDeleted', onMessageDeleted);
+      shared.off('userTyping', onUserTyping);
+      shared.off('group:changed', onGroupChanged);
     };
-  }, [groupId, accessToken, currentUser?.id]);
+  }, [groupId, accessToken, currentUser?.id, navigation, queryClient]);
 
   // Typing indicator
   useEffect(() => {
@@ -737,6 +830,30 @@ export const ChatRoomScreen = () => {
                       )}
                     </View>
 
+                    {item.userId !== currentUser?.id && (
+                      reviewedUserIds.has(item.userId) ? (
+                        <View style={styles.reviewedPill}>
+                          <Check size={12} color="#34D399" />
+                          <Text style={styles.reviewedPillText}>Đã đánh giá</Text>
+                        </View>
+                      ) : (
+                        <TouchableOpacity
+                          style={styles.reviewBtn}
+                          onPress={() => {
+                            setShowMemberList(false);
+                            setSelectedReviewTags(['FRIENDLY']);
+                            setReviewTarget({
+                              userId: item.userId,
+                              username: item.user?.username || 'Đồng đội',
+                            });
+                          }}
+                        >
+                          <ShieldCheck size={13} color="#34D399" />
+                          <Text style={styles.reviewBtnText}>Đánh giá</Text>
+                        </TouchableOpacity>
+                      )
+                    )}
+
                     {isLeader && (
                       <View style={styles.crownIcon}>
                         <Text style={styles.crownText}>👑</Text>
@@ -755,6 +872,88 @@ export const ChatRoomScreen = () => {
             />
           </Pressable>
         </Pressable>
+      </Modal>
+
+      {/* Modal Đánh giá uy tín đồng đội */}
+      <Modal
+        visible={!!reviewTarget}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setReviewTarget(null)}
+        statusBarTranslucent
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.alertBox, { width: '90%', maxWidth: 380 }]}>
+            <View
+              style={[
+                styles.alertIconBox,
+                { backgroundColor: 'rgba(16,185,129,0.14)' },
+              ]}
+            >
+              <ShieldCheck size={24} color="#10B981" />
+            </View>
+            <Text style={styles.alertTitle}>
+              Đánh giá {reviewTarget?.username}
+            </Text>
+            <Text style={styles.alertMessage}>
+              Chọn điểm uy tín sau khi chơi chung nhóm này:
+            </Text>
+
+            <View style={styles.reviewTagsWrap}>
+              {REPUTATION_TAG_OPTIONS.map(opt => {
+                const active = selectedReviewTags.includes(opt.value);
+                return (
+                  <TouchableOpacity
+                    key={opt.value}
+                    style={[
+                      styles.reviewTagOption,
+                      active && styles.reviewTagOptionActive,
+                    ]}
+                    onPress={() => toggleReviewTag(opt.value)}
+                  >
+                    <Text
+                      style={[
+                        styles.reviewTagOptionText,
+                        active && styles.reviewTagOptionTextActive,
+                      ]}
+                    >
+                      {opt.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            <View style={styles.alertActions}>
+              <TouchableOpacity
+                style={[styles.alertBtn, styles.alertBtnCancel]}
+                onPress={() => setReviewTarget(null)}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.alertBtnCancelText}>Hủy</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[
+                  styles.alertBtn,
+                  { backgroundColor: '#10B981' },
+                ]}
+                onPress={() =>
+                  reviewTarget &&
+                  submitReviewMutation.mutate({
+                    targetUserId: reviewTarget.userId,
+                    tags: selectedReviewTags,
+                  })
+                }
+                disabled={submitReviewMutation.isPending}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.alertBtnDangerText}>
+                  {submitReviewMutation.isPending ? 'Đang gửi...' : 'Gửi đánh giá'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
       </Modal>
 
       {/* Modal Hồ sơ nhanh từ chat */}
@@ -1492,5 +1691,60 @@ const styles = StyleSheet.create({
   memberListEmptyText: {
     color: 'rgba(255,255,255,0.4)',
     fontSize: 14,
+  },
+  reviewBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 10,
+    backgroundColor: 'rgba(16,185,129,0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(16,185,129,0.35)',
+  },
+  reviewBtnText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#34D399',
+  },
+  reviewedPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 10,
+    backgroundColor: 'rgba(255,255,255,0.05)',
+  },
+  reviewedPillText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#34D399',
+  },
+  reviewTagsWrap: {
+    width: '100%',
+    gap: 8,
+    marginBottom: 18,
+  },
+  reviewTagOption: {
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255,255,255,0.04)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.08)',
+  },
+  reviewTagOptionActive: {
+    backgroundColor: 'rgba(16,185,129,0.16)',
+    borderColor: '#10B981',
+  },
+  reviewTagOptionText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: 'rgba(255,255,255,0.72)',
+  },
+  reviewTagOptionTextActive: {
+    color: '#FFFFFF',
   },
 });

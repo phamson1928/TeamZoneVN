@@ -1,15 +1,18 @@
 import { motion } from "framer-motion";
-import { Download, ExternalLink, ShieldCheck, Smartphone } from "lucide-react";
+import { Download, ExternalLink, Globe, ShieldCheck, Smartphone } from "lucide-react";
+import { WEB_APP_URL } from "../config/links";
 
 const demoAccounts = [
   {
     role: "USER",
-    title: "Ứng dụng Mobile",
-    description: "Kiểm tra luồng tìm trận, tạo đội, trò chuyện và gửi yêu cầu tham gia.",
+    title: "Ứng dụng Web & Mobile",
+    description: "Kiểm tra luồng Quick Match, tạo Zone, chat realtime và gửi yêu cầu tham gia.",
     email: "test-demo@teamzonevn.com",
     password: "User123456",
     href: "#cta",
-    action: "Tải APK để trải nghiệm",
+    action: "Tải APK (Android)",
+    webHref: `${WEB_APP_URL}/login`,
+    webAction: "Mở Web App ngay",
     icon: Smartphone,
   },
   {
@@ -90,20 +93,37 @@ const RecruiterAccess = () => {
                   </div>
                 </dl>
 
-                <a
-                  href={account.href}
-                  {...(isExternal
-                    ? { target: "_blank", rel: "noreferrer" }
-                    : undefined)}
-                  className="w-full flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-gradient-to-r from-primary to-secondary text-white font-heading text-sm hover:scale-[1.02] transition-transform shadow-lg shadow-primary/20"
-                >
-                  {isExternal ? (
-                    <ExternalLink className="w-4 h-4" />
-                  ) : (
-                    <Download className="w-4 h-4" />
+                <div className="flex flex-col sm:flex-row gap-3">
+                  {"webHref" in account && account.webHref && (
+                    <a
+                      href={account.webHref}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="flex-1 flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-gradient-to-r from-primary to-secondary text-white font-heading text-sm hover:scale-[1.02] transition-transform shadow-lg shadow-primary/20"
+                    >
+                      <Globe className="w-4 h-4" />
+                      {account.webAction}
+                    </a>
                   )}
-                  {account.action}
-                </a>
+                  <a
+                    href={account.href}
+                    {...(isExternal
+                      ? { target: "_blank", rel: "noreferrer" }
+                      : undefined)}
+                    className={`flex-1 flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl font-heading text-sm hover:scale-[1.02] transition-transform ${
+                      "webHref" in account && account.webHref
+                        ? "bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700"
+                        : "bg-gradient-to-r from-primary to-secondary text-white shadow-lg shadow-primary/20"
+                    }`}
+                  >
+                    {isExternal ? (
+                      <ExternalLink className="w-4 h-4" />
+                    ) : (
+                      <Download className="w-4 h-4" />
+                    )}
+                    {account.action}
+                  </a>
+                </div>
               </motion.article>
             );
           })}

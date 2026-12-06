@@ -7,6 +7,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { GroupsService } from '../groups/groups.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { ChatGateway } from '../chat/chat.gateway';
 import { NotificationType } from '@prisma/client';
 
 @Injectable()
@@ -15,6 +16,7 @@ export class JoinRequestsService {
     private prisma: PrismaService,
     private groupsService: GroupsService,
     private notificationsService: NotificationsService,
+    private chatGateway: ChatGateway,
   ) {}
 
   async sendJoinRequest(userId: string, zoneId: string) {
@@ -49,7 +51,9 @@ export class JoinRequestsService {
           data: { status: 'FULL' },
         });
       }
-      throw new BadRequestException('Zone đã đầy, không thể gửi yêu cầu tham gia');
+      throw new BadRequestException(
+        'Zone đã đầy, không thể gửi yêu cầu tham gia',
+      );
     }
 
     if (checkZone.status !== 'OPEN') {
@@ -105,6 +109,7 @@ export class JoinRequestsService {
         data: { zoneId, requestId: request.id, groupId: group?.id },
       });
 
+      this.chatGateway.emitZonesChanged({ action: 'join_changed', zoneId });
       return { message: 'Bạn đã được tự động chấp nhận vào zone' };
     }
 
@@ -120,6 +125,7 @@ export class JoinRequestsService {
       title: 'Có request mới',
       data: { zoneId, requestId: request.id },
     });
+    this.chatGateway.emitZoneRequestsChanged(checkZone.ownerId, { zoneId });
     return { message: 'Yêu cầu tham gia đã được gửi' };
   }
 
@@ -196,6 +202,16 @@ export class JoinRequestsService {
       data: { zoneId: request.zoneId, requestId, groupId, status: action },
     });
 
+    this.chatGateway.emitZoneRequestsChanged(ownerId, {
+      zoneId: request.zoneId,
+    });
+    if (action === 'APPROVED') {
+      this.chatGateway.emitZonesChanged({
+        action: 'join_changed',
+        zoneId: request.zoneId,
+      });
+    }
+
     return {
       message: `Yêu cầu đã được ${action === 'APPROVED' ? 'phê duyệt' : 'từ chối'}`,
     };
@@ -208,6 +224,9 @@ export class JoinRequestsService {
         zoneId,
         status: 'PENDING',
       },
+      include: {
+        zone: { select: { ownerId: true } },
+      },
     });
     if (!request) {
       throw new NotFoundException(
@@ -217,6 +236,7 @@ export class JoinRequestsService {
     await this.prisma.zoneJoinRequest.delete({
       where: { id: request.id },
     });
+    this.chatGateway.emitZoneRequestsChanged(request.zone.ownerId, { zoneId });
     return { message: 'Yêu cầu tham gia đã được hủy' };
   }
 

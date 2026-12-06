@@ -3,7 +3,9 @@ import { ApiPropertyOptional } from '@nestjs/swagger';
 import { PaginationDto } from '../../common/dto/pagination.dto';
 
 export class SearchUsersDto extends PaginationDto {
-  @ApiPropertyOptional({ description: 'Tìm kiếm theo email hoặc tên đăng nhập' })
+  @ApiPropertyOptional({
+    description: 'Tìm kiếm theo email hoặc tên đăng nhập',
+  })
   @IsOptional()
   @IsString()
   query?: string;

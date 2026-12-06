@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Menu, X, Download } from 'lucide-react';
+import { Menu, X, Download, Globe } from 'lucide-react';
 import logo from '../assets/logo.png';
+import { WEB_APP_URL } from '../config/links';
 
 const Navbar = () => {
   const [isScrolled, setIsScrolled] = useState(false);
@@ -66,8 +67,17 @@ const Navbar = () => {
             ))}
           </div>
 
-          {/* CTA Action button */}
-          <div className="hidden md:flex items-center">
+          {/* CTA Action buttons */}
+          <div className="hidden md:flex items-center gap-3">
+            <a
+              href={WEB_APP_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="flex items-center gap-2 px-4 py-2.5 bg-slate-900/90 hover:bg-slate-800 text-slate-100 rounded-xl font-heading text-xs transition-all border border-slate-700"
+            >
+              <Globe className="w-4 h-4 text-primary" />
+              Mở Web App
+            </a>
             <a
               href="#cta"
               className="flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-primary to-secondary text-white rounded-xl font-heading text-xs hover:scale-105 transition-all shadow-md shadow-primary/20 hover:shadow-primary/40 border border-primary/20"
@@ -109,14 +119,26 @@ const Navbar = () => {
                 </a>
               ))}
             </div>
-            <a
-              href="#cta"
-              onClick={() => setIsMobileMenuOpen(false)}
-              className="flex items-center justify-center gap-2 w-full py-4 bg-gradient-to-r from-primary to-secondary text-white rounded-xl font-heading text-sm shadow-lg shadow-primary/20"
-            >
-              <Download className="w-5 h-5" />
-              Tải Ứng Dụng
-            </a>
+            <div className="flex flex-col gap-3">
+              <a
+                href={WEB_APP_URL}
+                target="_blank"
+                rel="noreferrer"
+                onClick={() => setIsMobileMenuOpen(false)}
+                className="flex items-center justify-center gap-2 w-full py-3.5 bg-slate-900 border border-slate-700 text-white rounded-xl font-heading text-sm"
+              >
+                <Globe className="w-5 h-5 text-primary" />
+                Mở Web App
+              </a>
+              <a
+                href="#cta"
+                onClick={() => setIsMobileMenuOpen(false)}
+                className="flex items-center justify-center gap-2 w-full py-4 bg-gradient-to-r from-primary to-secondary text-white rounded-xl font-heading text-sm shadow-lg shadow-primary/20"
+              >
+                <Download className="w-5 h-5" />
+                Tải Ứng Dụng
+              </a>
+            </div>
           </motion.div>
         )}
       </AnimatePresence>
