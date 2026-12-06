@@ -20,18 +20,28 @@ async function bootstrap(): Promise<void> {
 
   // ── CORS ──────────────────────────────────────────────────────────────
   const rawOrigins = process.env.CORS_ORIGIN || '';
-  // Support comma-separated list of origins, e.g. "https://app.com,https://admin.app.com"
-  // Falls back to allow all ('*') when CORS_ORIGIN is not set or is '*'
-  const allowedOrigins: string | string[] | boolean =
-    rawOrigins === '' || rawOrigins === '*'
-      ? '*'
-      : rawOrigins.split(',').map((o) => o.trim());
+  const wildcardAll = rawOrigins === '' || rawOrigins === '*';
+  const configuredOrigins = wildcardAll
+    ? []
+    : rawOrigins
+        .split(',')
+        .map((o) => o.trim())
+        .filter(Boolean);
+
+  const allowedOrigins: string | (string | RegExp)[] = wildcardAll
+    ? '*'
+    : [
+        ...configuredOrigins,
+        'https://teamzonevnwebapp.vercel.app',
+        'https://teamzonevn-landing.vercel.app',
+        /^https:\/\/teamzonevn[a-z0-9-]*\.vercel\.app$/,
+      ];
 
   app.enableCors({
     origin: allowedOrigins,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'Accept'],
-    credentials: allowedOrigins !== '*', // credentials require explicit origins
+    credentials: !wildcardAll,
     maxAge: 86400, // preflight cache: 24 hours
   });
 
